@@ -426,15 +426,124 @@ body {
 
 /* Previous / next */
 
-.nav-chapters {
-  color: var(--icons);
+/* Previous / next arrows on the page edges; below the text on narrow screens. */
+
+.nav-chapters,
+.mobile-nav-chapters {
+  color: var(--nadi-muted);
+  transition: background-color 120ms, color 120ms;
 }
 
-.nav-chapters:hover {
-  color: var(--icons-hover);
+.nav-chapters:hover,
+.mobile-nav-chapters:hover {
+  color: var(--fg);
+  background: var(--nadi-surface);
+  text-decoration: none;
+}
+
+.mobile-nav-chapters {
+  border: 1px solid var(--nadi-rule);
+  border-radius: 6px;
+  background: transparent;
+}
+
+/* mdBook moves the arrows below the text whenever the sidebar is open under 1380px.
+   The text column is narrow enough to keep them on the edges from 1100px. */
+@media only screen and (min-width: 1100px) {
+  #sidebar-toggle-anchor:checked ~ .page-wrapper .nav-wide-wrapper {
+    display: block;
+  }
+
+  #sidebar-toggle-anchor:checked ~ .page-wrapper .nav-wrapper {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-chapters,
+  .mobile-nav-chapters {
+    transition: none;
+  }
+}
+
+/* Diagrams: inline SVG drawn with the theme's own ink, so they follow light and dark. */
+
+.content figure.diagram {
+  margin: 1.8em 0 2em;
+}
+
+.content figure.diagram {
+  overflow-x: auto;
+}
+
+/* Below this width the labels would shrink past legibility, so the figure scrolls instead. */
+.content figure.diagram svg {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+  font-family: var(--nadi-sans);
+}
+
+.content figure.diagram figcaption {
+  margin-top: 10px;
+  font-size: 1.4rem;
+  color: var(--nadi-muted);
+}
+
+.diagram .d-box {
+  fill: var(--nadi-surface);
+  stroke: var(--fg);
+  stroke-width: 1.25;
+}
+
+.diagram .d-box-strong {
+  stroke-width: 2.25;
+}
+
+.diagram .d-box-optional {
+  fill: none;
+  stroke-dasharray: 5 4;
+}
+
+.diagram .d-group {
+  fill: none;
+  stroke: var(--nadi-muted);
+  stroke-width: 1;
+  stroke-dasharray: 6 5;
+}
+
+.diagram .d-line {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 1.25;
+}
+
+.diagram .d-head {
+  fill: var(--fg);
+}
+
+.diagram .d-title {
+  fill: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.diagram .d-sub,
+.diagram .d-edge,
+.diagram .d-group-label {
+  fill: var(--nadi-muted);
+  font-size: 11.5px;
+}
+
+.diagram .d-group-label {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 @media print {
+
   .content .tag-verified {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;

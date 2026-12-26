@@ -6,6 +6,32 @@ The value of characteristic `0x2A37`, defined by the Bluetooth Heart Rate Servic
 
 The packet is variable length. A flags byte says which fields follow.
 
+<figure class="diagram">
+<svg viewBox="0 0 760 150" role="img" aria-label="Packet layout: one flags byte, then heart rate in one or two bytes, then an optional two-byte energy field, then zero or more two-byte R-R intervals.">
+<rect class="d-box d-box-strong" x="18" y="40" width="92" height="56" rx="6"/>
+<text class="d-title" x="64" y="65" text-anchor="middle">Flags</text>
+<text class="d-sub" x="64" y="83" text-anchor="middle">1 byte</text>
+<rect class="d-box" x="118" y="40" width="150" height="56" rx="6"/>
+<text class="d-title" x="193" y="65" text-anchor="middle">Heart rate</text>
+<text class="d-sub" x="193" y="83" text-anchor="middle">1 or 2 bytes</text>
+<rect class="d-box d-box-optional" x="276" y="40" width="150" height="56" rx="6"/>
+<text class="d-title" x="351" y="65" text-anchor="middle">Energy</text>
+<text class="d-sub" x="351" y="83" text-anchor="middle">2 bytes</text>
+<rect class="d-box d-box-optional" x="434" y="40" width="110" height="56" rx="6"/>
+<text class="d-title" x="489" y="65" text-anchor="middle">R-R</text>
+<text class="d-sub" x="489" y="83" text-anchor="middle">2 bytes</text>
+<rect class="d-box d-box-optional" x="552" y="40" width="110" height="56" rx="6"/>
+<text class="d-title" x="607" y="65" text-anchor="middle">R-R</text>
+<text class="d-sub" x="607" y="83" text-anchor="middle">2 bytes</text>
+<text class="d-title" x="702" y="74" text-anchor="middle">…</text>
+<text class="d-edge" x="18" y="26">byte 0</text>
+<text class="d-edge" x="193" y="122" text-anchor="middle">width set by bit 0</text>
+<text class="d-edge" x="351" y="122" text-anchor="middle">only if bit 3</text>
+<text class="d-edge" x="548" y="122" text-anchor="middle">only if bit 4, repeated to the end</text>
+</svg>
+<figcaption>Solid boxes are always present. Dashed boxes appear only when their flag bit is set.</figcaption>
+</figure>
+
 | Order | Field | Size | Present when | Meaning |
 |---|---|---|---|---|
 | 1 | Flags | 1 byte | Always | See below |
