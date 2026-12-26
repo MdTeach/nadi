@@ -2,6 +2,7 @@ import Combine
 import CoreBluetooth
 import Foundation
 import NadiSDK
+import UIKit
 
 struct DiscoveredStrap: Identifiable {
     let peripheral: CBPeripheral
@@ -41,10 +42,15 @@ final class BLEManager: NSObject, ObservableObject {
     @Published private(set) var hrv: HrvResult?
     @Published private(set) var battery: Int?
     @Published private(set) var history: [HRPoint] = []
+    @Published private(set) var lastPacket: HeartRateMeasurement?
+    @Published private(set) var lastPacketHex: String?
+    @Published private(set) var capturedPackets = 0
+    @Published private(set) var captureURL: URL?
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var session = LiveSession()
+    private let capture = CaptureStore()
 
     override init() {
         super.init()
@@ -89,11 +95,17 @@ final class BLEManager: NSObject, ObservableObject {
         hrv = nil
         battery = nil
         history = []
+        lastPacket = nil
+        lastPacketHex = nil
+        capturedPackets = 0
         session = LiveSession()
+        capture.end()
+        UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    private func ingest(_ data: Data) {
-        let now = Date()
+    private func ingest(_ data: Data, at now: Date) {
+        lastPacket = parseHeartRateMeasurement(data: data)
+        lastPacketHex = data.map { String(format: "%02x", $0) }.joined(separator: " ")
         guard let snapshot = session.ingest(data: data, atSecs: now.timeIntervalSince1970) else { return }
         if let smoothed = snapshot.bpm.map(Int.init) {
             bpm = smoothed
@@ -137,6 +149,9 @@ extension BLEManager: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         phase = .connected(peripheral.name ?? "Strap")
+        capture.begin()
+        UIApplication.shared.isIdleTimerDisabled = true
+        captureURL = capture.fileURL
         peripheral.discoverServices([Self.heartRateService, Self.batteryService])
     }
 
@@ -174,9 +189,12 @@ extension BLEManager: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard let data = characteristic.value else { return }
+        let now = Date()
+        capture.record(characteristic: characteristic.uuid.uuidString, data: data, at: now)
+        capturedPackets = capture.packetCount
         switch characteristic.uuid {
         case Self.heartRateMeasurement:
-            ingest(data)
+            ingest(data, at: now)
         case Self.batteryLevel:
             battery = data.first.map(Int.init)
         default:

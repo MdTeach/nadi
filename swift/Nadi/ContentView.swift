@@ -96,6 +96,8 @@ private struct LiveView: View {
                     }
                 }
 
+                PacketInspector()
+
                 if ble.hrv == nil {
                     Text("HRV appears after about 20 clean beats. Sit still for a steadier reading.")
                         .font(.footnote)
@@ -112,6 +114,54 @@ private struct LiveView: View {
                 Button("Disconnect", role: .destructive) { ble.disconnect() }
             }
         }
+    }
+}
+
+private struct PacketInspector: View {
+    @EnvironmentObject private var ble: BLEManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Raw packet")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Text(ble.lastPacketHex ?? "--")
+                .font(.callout.monospaced())
+                .textSelection(.enabled)
+            if let packet = ble.lastPacket {
+                Text(summary(of: packet))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("\(ble.capturedPackets) packets recorded")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if let url = ble.captureURL {
+                    ShareLink("Export", item: url)
+                        .font(.footnote)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func summary(of packet: HeartRateMeasurement) -> String {
+        let contact =
+            switch packet.sensorContact {
+            case .notSupported: "contact n/a"
+            case .notDetected: "no contact"
+            case .detected: "contact"
+            }
+        let rate = packet.bpmIsU16 ? "u16" : "u8"
+        let intervals =
+            packet.rrPresent
+            ? packet.rrIntervalsMs.map { String(format: "%.0f", $0) }.joined(separator: ", ") + " ms"
+            : "absent"
+        return "\(packet.bpm) bpm (\(rate)) · \(contact) · R-R: \(intervals)"
     }
 }
 
