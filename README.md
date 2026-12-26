@@ -4,7 +4,7 @@
 
 **Nadi** (नाडी, "pulse") is a fitness tracker app you can reshape. A small, tested core reads your strap. The metrics and screens above it are meant to be rewritten, by you or by an agent, to fit how you train.
 
-It applies the solid-and-liquid idea from an [essay by Georgios Konstantopoulos](https://www.paradigm.xyz/writing/liquid-software) to fitness tracking. The full argument is in [VISION.md](VISION.md).
+It applies the solid-and-liquid idea from an [essay by Georgios Konstantopoulos](https://www.paradigm.xyz/writing/liquid-software) to fitness tracking. The technical reference lives in [`docs/`](docs/src/README.md); run `just docs` to read it as a book.
 
 > **WHOOP 4.0 only, for now.** No other strap is supported yet, including the WHOOP 5.0 and MG.
 >

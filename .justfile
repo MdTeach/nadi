@@ -22,3 +22,11 @@ swift-sim:
 swift-test:
   ./scripts/build-swift.sh test
   swift test --package-path swift/nadi-sdk
+
+# Serve the docs book locally and open it in a browser
+docs:
+  mdbook serve docs --open
+
+# Build the docs book into docs/book
+docs-build:
+  mdbook build docs

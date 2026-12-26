@@ -14,3 +14,6 @@ xcuserdata/
 
 # Local signing identity
 /swift/Config/Signing.xcconfig
+
+# mdBook output
+/docs/book/

@@ -1,0 +1,26 @@
+[book]
+title = "Nadi Docs"
+description = "Technical reference for Nadi: the strap's signal, its Bluetooth packets, and the formulas behind every metric."
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+no-section-label = true
+git-repository-url = "https://github.com/MdTeach/nadi"
+edit-url-template = "https://github.com/MdTeach/nadi/edit/main/docs/{path}"
+default-theme = "light"
+preferred-dark-theme = "coal"
+additional-css = ["theme/nadi.css"]
+additional-js = ["theme/nadi.js"]
+mathjax-support = true
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.search]
+limit-results = 20
