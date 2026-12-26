@@ -38,7 +38,8 @@ The identity is one colour on one ground. No gradients, no second brand colour.
 |---|---|---|
 | Ink | `#111418` | The mark and text on light; background on dark |
 | Paper | `#F6F4EF` | Background on light; the mark and text on dark |
-| Water | `#1F7A8C` | Inside the app only: chart lines and live values |
+| Water | `#1F7A8C` | Inside the app only: chart lines and live values on Paper |
+| Water on Ink | `#4FB3C8` | The same role on the dark live screen, where Water is too dim for a thin line |
 
 Never signal state with colour alone; pair it with a label or shape.
 

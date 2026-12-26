@@ -34,7 +34,7 @@ final class BLEManager: NSObject, ObservableObject {
     static let batteryLevel = CBUUID(string: "2A19")
     static let whoop4Service = CBUUID(string: "61080001-8D6D-82B8-614A-1C8CB0F8DCC6")
 
-    private static let chartWindow: TimeInterval = 120
+    private static let chartWindow: TimeInterval = 300
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var straps: [DiscoveredStrap] = []
