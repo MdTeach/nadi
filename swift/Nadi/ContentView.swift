@@ -33,7 +33,10 @@ struct ContentView: View {
         case .idle, .scanning:
             StrapListView()
         case .connecting(let name):
-            ProgressView("Connecting to \(name)…")
+            VStack(spacing: 20) {
+                ProgressView("Connecting to \(name)…")
+                Button("Forget this strap", action: ble.disconnect)
+            }
         case .connected(let name):
             LiveView(strapName: name)
         }

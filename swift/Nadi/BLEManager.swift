@@ -35,6 +35,7 @@ final class BLEManager: NSObject, ObservableObject {
     static let whoop4Service = CBUUID(string: "61080001-8D6D-82B8-614A-1C8CB0F8DCC6")
 
     private static let chartWindow: TimeInterval = 300
+    private static let rememberedStrapKey = "rememberedStrap"
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var straps: [DiscoveredStrap] = []
@@ -69,15 +70,36 @@ final class BLEManager: NSObject, ObservableObject {
     }
 
     func connect(_ strap: DiscoveredStrap) {
-        central.stopScan()
-        peripheral = strap.peripheral
-        strap.peripheral.delegate = self
-        phase = .connecting(strap.name)
-        central.connect(strap.peripheral)
+        connect(strap.peripheral, name: strap.name)
     }
 
+    /// Disconnects and forgets the strap, so Nadi stops reconnecting to it.
     func disconnect() {
+        UserDefaults.standard.removeObject(forKey: Self.rememberedStrapKey)
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
+        if case .connecting = phase {
+            resetReadings()
+            phase = .idle
+        }
+    }
+
+    private func connect(_ peripheral: CBPeripheral, name: String) {
+        central.stopScan()
+        self.peripheral = peripheral
+        peripheral.delegate = self
+        phase = .connecting(name)
+        // A connection request never times out, so this also waits for a strap that is out of range.
+        central.connect(peripheral)
+    }
+
+    private func reconnectToRememberedStrap() -> Bool {
+        guard
+            let saved = UserDefaults.standard.string(forKey: Self.rememberedStrapKey),
+            let id = UUID(uuidString: saved),
+            let known = central.retrievePeripherals(withIdentifiers: [id]).first
+        else { return false }
+        connect(known, name: known.name ?? "your strap")
+        return true
     }
 
     private func upsert(_ peripheral: CBPeripheral, name: String?, rssi: Int) {
@@ -120,7 +142,7 @@ extension BLEManager: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            phase = .idle
+            if !reconnectToRememberedStrap() { phase = .idle }
         case .poweredOff:
             phase = .unavailable("Bluetooth is off.")
         case .unauthorized:
@@ -149,6 +171,7 @@ extension BLEManager: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         phase = .connected(peripheral.name ?? "Strap")
+        UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Self.rememberedStrapKey)
         capture.begin()
         UIApplication.shared.isIdleTimerDisabled = true
         captureURL = capture.fileURL
@@ -157,12 +180,12 @@ extension BLEManager: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         resetReadings()
-        phase = .idle
+        if !reconnectToRememberedStrap() { phase = .idle }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         resetReadings()
-        phase = .idle
+        if !reconnectToRememberedStrap() { phase = .idle }
     }
 }
 
