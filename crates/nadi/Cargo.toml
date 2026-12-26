@@ -3,6 +3,7 @@ name = "nadi"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 # Swift links the static library; the plain lib keeps `cargo test` working.
