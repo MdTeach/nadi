@@ -63,5 +63,5 @@ Keep it monochrome and flat. Do not tilt it, colour the disc, or add a heartbeat
 ## GitHub
 
 - **Repository:** `nadi`
-- **Description:** Liquid fitness tracking. A fitness tracker app you can reshape, with a Rust core and a native iOS app.
+- **Description:** Liquid fitness tracking. A fitness tracker app you can reshape, with a Rust core and a native iOS app. WHOOP 4.0 only for now.
 - **Topics:** `fitness-tracker`, `heart-rate`, `hrv`, `bluetooth-le`, `rust`, `swift`, `swiftui`, `uniffi`, `ios`, `local-first`

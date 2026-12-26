@@ -6,6 +6,8 @@
 
 It applies the solid-and-liquid idea from an [essay by Georgios Konstantopoulos](https://www.paradigm.xyz/writing/liquid-software) to fitness tracking. The full argument is in [VISION.md](VISION.md).
 
+> **WHOOP 4.0 only, for now.** No other strap is supported yet, including the WHOOP 5.0 and MG.
+>
 > Not affiliated with WHOOP or any device maker. Not a medical device: every derived number is an estimate.
 
 ## Solid and liquid
@@ -31,7 +33,15 @@ What does not exist yet:
 - Sleep, strain and recovery.
 - The liquid layer: user-defined metrics and screens.
 
-The first target device is the WHOOP 4.0.
+## Supported devices
+
+| Device | Status |
+|---|---|
+| WHOOP 4.0 | The only supported strap. In development, not yet run against real hardware |
+| WHOOP 5.0 / MG | Not supported |
+| Other straps and watches | Not supported |
+
+The live screen reads the standard Bluetooth heart-rate service, so another strap may happen to connect, but nothing else is built or tested for it.
 
 ## Layout
 

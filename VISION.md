@@ -47,4 +47,4 @@ A liquid change is written against the solid core and replayed over your recorde
 
 ## Where it stands
 
-Today the solid core reads live heart rate and beat timing and computes heart rate variability. The liquid layer described above is the direction, not yet the product. See the [README](README.md) for current status.
+Today Nadi works with one strap, the WHOOP 4.0. The solid core reads live heart rate and beat timing and computes heart rate variability. The liquid layer described above is the direction, not yet the product. See the [README](README.md) for current status.
