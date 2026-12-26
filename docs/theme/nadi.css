@@ -390,8 +390,6 @@ body {
 
 /* Previous / next */
 
-/* Previous / next arrows on the page edges; below the text on narrow screens. */
-
 .nav-chapters,
 .mobile-nav-chapters {
   color: var(--nadi-muted);
@@ -411,15 +409,75 @@ body {
   background: transparent;
 }
 
-/* mdBook moves the arrows below the text whenever the sidebar is open under 1380px.
-   The text column is narrow enough to keep them on the edges from 1100px. */
-@media only screen and (min-width: 1100px) {
-  #sidebar-toggle-anchor:checked ~ .page-wrapper .nav-wide-wrapper {
-    display: block;
+/* Arrows stay on the page edges at every width, never below the text. */
+.nav-wide-wrapper {
+  display: block !important;
+}
+
+.nav-wrapper {
+  display: none !important;
+}
+
+/* Where the margins are too narrow for full-height strips, use small edge tabs. */
+@media only screen and (max-width: 979px) {
+  .nav-wide-wrapper a.nav-chapters {
+    top: 50%;
+    bottom: auto;
+    width: 30px;
+    min-width: 0;
+    max-width: none;
+    height: 64px;
+    margin: 0;
+    transform: translateY(-50%);
+    font-size: 1.4em;
+    background: var(--bg);
+    border: 1px solid var(--nadi-rule);
   }
 
-  #sidebar-toggle-anchor:checked ~ .page-wrapper .nav-wrapper {
-    display: none;
+  .nav-wide-wrapper a.previous {
+    border-left: 0;
+    border-radius: 0 6px 6px 0;
+  }
+
+  .nav-wide-wrapper a.next {
+    right: 0;
+    border-right: 0;
+    border-radius: 6px 0 0 6px;
+  }
+
+  .content {
+    padding-inline: 40px;
+  }
+}
+
+@media only screen and (min-width: 980px) and (max-width: 1259px) {
+  #sidebar-toggle-anchor:checked ~ .page-wrapper .nav-wide-wrapper a.nav-chapters {
+    top: 50%;
+    bottom: auto;
+    width: 30px;
+    min-width: 0;
+    max-width: none;
+    height: 64px;
+    margin: 0;
+    transform: translateY(-50%);
+    font-size: 1.4em;
+    background: var(--bg);
+    border: 1px solid var(--nadi-rule);
+  }
+
+  #sidebar-toggle-anchor:checked ~ .page-wrapper .nav-wide-wrapper a.previous {
+    border-left: 0;
+    border-radius: 0 6px 6px 0;
+  }
+
+  #sidebar-toggle-anchor:checked ~ .page-wrapper .nav-wide-wrapper a.next {
+    right: 0;
+    border-right: 0;
+    border-radius: 6px 0 0 6px;
+  }
+
+  #sidebar-toggle-anchor:checked ~ .page-wrapper .content {
+    padding-inline: 40px;
   }
 }
 
