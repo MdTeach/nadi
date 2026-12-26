@@ -1,6 +1,6 @@
 # Raw capture
 
-Nadi records every characteristic value it receives, exactly as it arrived. This is the raw record: the source for settling **Unknown** facts in this book and for test fixtures taken from real hardware.
+Nadi records every characteristic value it receives, exactly as it arrived. This is the raw record: the source for settling open questions in this book and for test fixtures taken from real hardware.
 
 ## File format
 
@@ -12,8 +12,8 @@ Plain text, one record per line, three fields separated by single spaces.
 
 | Field | Format | Example |
 |---|---|---|
-| Time | Seconds since the Unix epoch, three decimals. Phone clock at arrival. | `1798294187.471` |
-| Characteristic | UUID as CoreBluetooth prints it: 4 hex digits for standard ones, full form for vendor ones | `2A37` |
+| Time | Seconds since the [Unix epoch](https://en.wikipedia.org/wiki/Unix_time), three decimals. Phone clock at arrival. | `1798294187.471` |
+| Characteristic | UUID as [Core Bluetooth](https://developer.apple.com/documentation/corebluetooth) prints it: 4 hex digits for standard ones, full form for vendor ones | `2A37` |
 | Value | Lowercase hex, two digits per byte, no separators. Empty for an empty value. | `10480004` |
 
 ```text
@@ -22,7 +22,7 @@ Plain text, one record per line, three fields separated by single spaces.
 1798294190.102 2A19 5a
 ```
 
-A line that does not parse is skipped by readers, never fatal. All of this is **Chosen**: text over binary so a capture can be read, diffed and pasted into a test without tooling.
+A line that does not parse is skipped by readers, never fatal. The format is text, not binary, so a capture can be read, diffed and pasted into a test without tooling.
 
 ## Where captures live
 
@@ -32,7 +32,7 @@ One file per connection, created when the strap connects:
 Documents/captures/nadi-<yyyyMMdd-HHmmss>Z.log
 ```
 
-The timestamp in the name is UTC. Recording is always on while connected. The app declares the `bluetooth-central` background mode and keeps the screen awake while connected, so recording continues when the app is not in front (**Chosen**). Before this was added, a capture on 2026-12-26 lost 192 s while the app was suspended. At one heart-rate packet per second a file grows by roughly 30 bytes per second, about 2.6 MB per day.
+The timestamp in the name is UTC. Recording is always on while connected. The app declares the `bluetooth-central` background mode and keeps the screen awake while connected, so recording continues when the app is not in front. Before this was added, a capture on 2026-12-26 lost 192 s while the app was suspended. At one heart-rate packet per second a file grows by roughly 30 bytes per second, about 2.6 MB per day.
 
 ## Getting a capture off the phone
 

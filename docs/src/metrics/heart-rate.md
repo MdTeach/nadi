@@ -8,7 +8,7 @@ The strap's reported heart rate moves from beat to beat. That movement is real (
 
 ## Method
 
-Keep the plausible samples from a short trailing window and report their median.
+Keep the plausible samples from a short trailing window and report their median, a small [median filter](https://en.wikipedia.org/wiki/Median_filter).
 
 Let \\( S \\) be the set of samples \\( (t\_i, h\_i) \\) received so far, where \\( t\_i \\) is the arrival time in seconds and \\( h\_i \\) the heart rate in bpm. At time \\( t \\):
 
@@ -20,13 +20,13 @@ If \\( W(t) \\) is empty, nothing is reported.
 
 ## Constants
 
-| Constant | Value | Status | Reason |
-|---|---|---|---|
-| Window | 10 s | **Chosen** | Long enough to hide beat-to-beat movement, short enough to follow a change in effort within a few seconds |
-| Maximum samples | 40 | **Chosen** | Bounds memory if packets arrive faster than expected |
-| Plausible range | 30 to 220 bpm | **Chosen** | Rejects zero and sensor garbage |
+| Constant | Value | Reason |
+|---|---|---|
+| Window | 10 s | Long enough to hide beat-to-beat movement, short enough to follow a change in effort within a few seconds |
+| Maximum samples | 40 | Bounds memory if packets arrive faster than expected |
+| Plausible range | 30 to 220 bpm | Rejects zero and sensor garbage |
 
-The same window and range are used by NOOP's live display (**Reported**), which is where the starting values came from.
+The same window and range are used by [NOOP's live display](https://github.com/muftiarfan/noop/blob/main/docs/ANALYTICS.md), which is where the starting values came from.
 
 ## Why median, not mean
 

@@ -1,0 +1,84 @@
+# What it sends
+
+The strap speaks over two Bluetooth channels. One follows a public standard that any heart-rate monitor uses. The other is WHOOP's own.
+
+<figure class="diagram">
+<svg viewBox="0 0 800 232" role="img" aria-label="The strap has two Bluetooth channels. The standard heart-rate channel carries live heart rate, beat intervals and battery, and Nadi uses it today. The WHOOP custom channel carries stored history, the raw sensor stream and events, and Nadi does not use it yet.">
+<defs><marker id="arrow-channels" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<rect class="d-box" x="16" y="24" width="128" height="184" rx="8"/>
+<text class="d-title" x="80" y="111" text-anchor="middle">Strap</text>
+<text class="d-sub" x="80" y="129" text-anchor="middle">WHOOP 4.0</text>
+<rect class="d-box d-box-strong" x="420" y="24" width="364" height="80" rx="8"/>
+<text class="d-title" x="602" y="50" text-anchor="middle">Standard heart-rate channel</text>
+<text class="d-sub" x="602" y="68" text-anchor="middle">live heart rate, beat intervals, battery</text>
+<text class="d-sub" x="602" y="86" text-anchor="middle">used by Nadi today</text>
+<rect class="d-box d-box-optional" x="420" y="128" width="364" height="80" rx="8"/>
+<text class="d-title" x="602" y="154" text-anchor="middle">WHOOP custom channel</text>
+<text class="d-sub" x="602" y="172" text-anchor="middle">stored history, raw sensor stream, events</text>
+<text class="d-sub" x="602" y="190" text-anchor="middle">not used by Nadi yet</text>
+<line class="d-line" x1="144" y1="64" x2="418" y2="64" marker-end="url(#arrow-channels)"/>
+<text class="d-edge" x="281" y="54" text-anchor="middle">a public Bluetooth standard</text>
+<line class="d-line" x1="144" y1="168" x2="418" y2="168" marker-end="url(#arrow-channels)"/>
+<text class="d-edge" x="281" y="158" text-anchor="middle">specific to WHOOP</text>
+</svg>
+<figcaption>Two channels leave the strap. The solid one is what Nadi reads now; the dashed one is planned.</figcaption>
+</figure>
+
+## Standard heart-rate channel
+
+This is the same channel a chest strap or a gym machine uses. It is defined by the [Bluetooth Heart Rate Service specification](https://www.bluetooth.com/specifications/specs/heart-rate-service/). Nadi reads it today, and everything in this table was observed on a WHOOP 4.0.
+
+| Raw value | Form | How often |
+|---|---|---|
+| Heart rate | One whole number, beats per minute | About once per second |
+| Beat-to-beat intervals | Zero to four values per report, each in units of 1/1024 s | In about half the reports |
+| Battery level | One whole number, percent | On connect. Later updates not yet observed |
+
+The byte layout is on the [Heart Rate Measurement packet](../protocol/heart-rate-measurement.md) page. Two limits matter:
+
+- The intervals are incomplete and noisy on this channel, at least during movement.
+- Nothing recorded while the phone was away arrives here. The channel is live only.
+
+## WHOOP custom channel
+
+Everything else travels here. Nadi does not use this channel yet, so every row comes from other projects' published notes ([bWanShiTong](https://github.com/bWanShiTong/reverse-engineering-whoop-post), [NOOP](https://github.com/muftiarfan/noop/blob/main/docs/BLE_REVERSE_ENGINEERING.md)) and none has been confirmed by Nadi.
+
+| Raw value | What it is |
+|---|---|
+| Stored history records | A timestamped record for each moment the strap was worn, downloaded after the fact |
+| Raw sensor stream | The optical and motion signals themselves, at a high rate, on request |
+| Events | Things the strap noticed, such as being put on, taken off or charged |
+| Clock and status | The strap's own time, battery and version |
+
+A stored history record is reported to hold ([NOOP, protocol notes](https://github.com/muftiarfan/noop/blob/main/docs/PROTOCOL.md)):
+
+| Field | Meaning |
+|---|---|
+| Timestamp | When the record was taken, by the strap's clock |
+| Heart rate | Beats per minute |
+| Beat-to-beat intervals | The intervals that fell inside the record |
+| Gravity vector | Three numbers giving the wrist's orientation |
+| Skin contact | Whether the strap was on the body |
+| Red and infrared readings | Raw light values used for blood oxygen |
+| Skin temperature | A raw sensor reading, not yet in degrees |
+| Respiratory rate | A raw value |
+| Signal quality | How trustworthy the optical reading was |
+
+The framing, field offsets and scale factors belong on the [WHOOP 4.0 custom channel](../protocol/whoop4-custom-channel.md) and [History download](../protocol/history.md) pages, each to be confirmed against Nadi's own captures.
+
+## What never leaves the strap
+
+Sleep stages, strain, recovery and an HRV score are not in either channel. The strap sends measurements. Scores are built from them afterwards, which in Nadi means by formulas written in this book.
+
+## Raw is not the same as true
+
+Every value above is already an estimate made by the strap: a beat it believes it saw, a temperature from a sensor that also feels the air. Nadi records these as they arrive, in the [raw capture](../protocol/capture.md), and treats cleaning as a separate, visible step.
+
+## References
+
+- [Bluetooth SIG, Heart Rate Service](https://www.bluetooth.com/specifications/specs/heart-rate-service/). The standard channel.
+- [Bluetooth SIG, Battery Service](https://www.bluetooth.com/specifications/specs/battery-service/). Battery level.
+- [bWanShiTong, reverse engineering the WHOOP 4.0](https://github.com/bWanShiTong/reverse-engineering-whoop-post). The custom channel and its commands.
+- [NOOP, Bluetooth notes](https://github.com/muftiarfan/noop/blob/main/docs/BLE_REVERSE_ENGINEERING.md) and [protocol notes](https://github.com/muftiarfan/noop/blob/main/docs/PROTOCOL.md). History records, the raw stream and events.
+
+Next: [Reading, not hacking](reading-not-hacking.md).

@@ -26,7 +26,8 @@ The design follows one split, taken from an [essay by Georgios Konstantopoulos](
 - One strap for now: the WHOOP 4.0.
 - Not a way around a subscription, and not a medical device. Every derived number is an estimate.
 - Not affiliated with WHOOP or any device maker.
+- It reads a strap you own and breaks into nothing. See [Reading, not hacking](whoop4/reading-not-hacking.md).
 
 ## About this book
 
-This book is Nadi's specification and lab notebook. It records what the strap sends, how Nadi decodes it, and the formula behind each metric. Read [Conventions](conventions.md) first: every fact here is tagged with how well it is established.
+This book is Nadi's specification and lab notebook. It records what the strap sends, how Nadi decodes it, and the formula behind each metric. [Conventions](conventions.md) covers the units and notation used throughout.

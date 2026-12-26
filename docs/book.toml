@@ -15,7 +15,6 @@ edit-url-template = "https://github.com/MdTeach/nadi/edit/main/docs/{path}"
 default-theme = "light"
 preferred-dark-theme = "coal"
 additional-css = ["theme/nadi.css"]
-additional-js = ["theme/nadi.js"]
 mathjax-support = true
 
 [output.html.fold]

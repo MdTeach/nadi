@@ -7,10 +7,15 @@
 
 - [Data path](architecture.md)
 
+# WHOOP 4.0
+
+- [The strap](whoop4/strap.md)
+- [What it sends](whoop4/raw-data.md)
+- [Reading, not hacking](whoop4/reading-not-hacking.md)
+
 # Signal
 
 - [Sampling](signal/sampling.md)
-- [Sensors](signal/sensors.md)
 
 # Protocol
 

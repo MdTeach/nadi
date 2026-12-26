@@ -1,10 +1,10 @@
 # Heart Rate Measurement packet
 
-The value of characteristic `0x2A37`, defined by the Bluetooth Heart Rate Service specification. Every field below is **Spec** unless marked otherwise.
+The value of characteristic `0x2A37`, defined by the [Bluetooth Heart Rate Service specification](https://www.bluetooth.com/specifications/specs/heart-rate-service/). Every field below comes from that specification; what the WHOOP 4.0 actually sends is at the end.
 
 ## Layout
 
-The packet is variable length. A flags byte says which fields follow.
+The packet is variable length. A flags byte, a [bit field](https://en.wikipedia.org/wiki/Bit_field), says which fields follow.
 
 <figure class="diagram">
 <svg viewBox="0 0 760 150" role="img" aria-label="Packet layout: one flags byte, then heart rate in one or two bytes, then an optional two-byte energy field, then zero or more two-byte R-R intervals.">
@@ -86,11 +86,9 @@ Bits 1 and 2 are read together.
 - **Sensor contact.** Shown in the packet inspector on the live screen. A reading taken without skin contact still enters smoothing and HRV. Discarding those readings is a likely improvement.
 - **Energy expended.** Decoded and shown, not stored or used.
 
-## On our strap
+## On the WHOOP 4.0
 
-| Observation | Status |
-|---|---|
-All **Verified** from one [raw capture](capture.md) on 2026-12-26: 23 packets over 21 s, heart rate 109 to 116 bpm, strap worn while moving. The sample is small; repeat at rest and overnight before relying on the proportions.
+From one [raw capture](capture.md) on 2026-12-26: 23 packets over 21 s, heart rate 109 to 116 bpm, strap worn while moving. The sample is small; repeat at rest and overnight before relying on the proportions.
 
 | Observation | Result |
 |---|---|
@@ -116,7 +114,7 @@ Example packets from that capture:
 
 ### At rest
 
-A second capture the same day, seated and still: 91 packets over 86 s, heart rate 68 to 86 bpm (**Verified**).
+A second capture the same day, seated and still: 91 packets over 86 s, heart rate 68 to 86 bpm.
 
 | Observation | Result |
 |---|---|

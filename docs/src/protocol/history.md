@@ -1,6 +1,6 @@
 # History download
 
-> **Stub.** Not implemented. Nothing on this page is verified by Nadi yet.
+> **Stub.** Not implemented yet.
 
 The strap stores readings in its own memory while no phone is connected. This page will specify how Nadi downloads them.
 
