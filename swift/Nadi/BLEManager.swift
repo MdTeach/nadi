@@ -1,0 +1,186 @@
+import Combine
+import CoreBluetooth
+import Foundation
+import NadiSDK
+
+struct DiscoveredStrap: Identifiable {
+    let peripheral: CBPeripheral
+    let name: String
+    var rssi: Int
+
+    var id: UUID { peripheral.identifier }
+}
+
+struct HRPoint: Identifiable {
+    let at: Date
+    let bpm: Int
+
+    var id: Date { at }
+}
+
+final class BLEManager: NSObject, ObservableObject {
+    enum Phase: Equatable {
+        case unavailable(String)
+        case idle
+        case scanning
+        case connecting(String)
+        case connected(String)
+    }
+
+    static let heartRateService = CBUUID(string: "180D")
+    static let heartRateMeasurement = CBUUID(string: "2A37")
+    static let batteryService = CBUUID(string: "180F")
+    static let batteryLevel = CBUUID(string: "2A19")
+    static let whoop4Service = CBUUID(string: "61080001-8D6D-82B8-614A-1C8CB0F8DCC6")
+
+    private static let chartWindow: TimeInterval = 120
+
+    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var straps: [DiscoveredStrap] = []
+    @Published private(set) var bpm: Int?
+    @Published private(set) var hrv: HrvResult?
+    @Published private(set) var battery: Int?
+    @Published private(set) var history: [HRPoint] = []
+
+    private var central: CBCentralManager!
+    private var peripheral: CBPeripheral?
+    private var session = LiveSession()
+
+    override init() {
+        super.init()
+        central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    func scan() {
+        guard central.state == .poweredOn else { return }
+        straps = []
+        // A strap the system already holds a connection to does not advertise, so list those first.
+        for held in central.retrieveConnectedPeripherals(withServices: [Self.heartRateService]) {
+            upsert(held, name: held.name, rssi: 0)
+        }
+        central.scanForPeripherals(withServices: nil)
+        phase = .scanning
+    }
+
+    func connect(_ strap: DiscoveredStrap) {
+        central.stopScan()
+        peripheral = strap.peripheral
+        strap.peripheral.delegate = self
+        phase = .connecting(strap.name)
+        central.connect(strap.peripheral)
+    }
+
+    func disconnect() {
+        if let peripheral { central.cancelPeripheralConnection(peripheral) }
+    }
+
+    private func upsert(_ peripheral: CBPeripheral, name: String?, rssi: Int) {
+        let name = name ?? "Unnamed strap"
+        if let index = straps.firstIndex(where: { $0.id == peripheral.identifier }) {
+            straps[index].rssi = rssi
+        } else {
+            straps.append(DiscoveredStrap(peripheral: peripheral, name: name, rssi: rssi))
+        }
+    }
+
+    private func resetReadings() {
+        peripheral = nil
+        bpm = nil
+        hrv = nil
+        battery = nil
+        history = []
+        session = LiveSession()
+    }
+
+    private func ingest(_ data: Data) {
+        let now = Date()
+        guard let snapshot = session.ingest(data: data, atSecs: now.timeIntervalSince1970) else { return }
+        if let smoothed = snapshot.bpm.map(Int.init) {
+            bpm = smoothed
+            history.append(HRPoint(at: now, bpm: smoothed))
+            history.removeAll { now.timeIntervalSince($0.at) > Self.chartWindow }
+        }
+        hrv = snapshot.hrv
+    }
+}
+
+extension BLEManager: CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        switch central.state {
+        case .poweredOn:
+            phase = .idle
+        case .poweredOff:
+            phase = .unavailable("Bluetooth is off.")
+        case .unauthorized:
+            phase = .unavailable("Nadi needs Bluetooth permission. Allow it in Settings.")
+        case .unsupported:
+            phase = .unavailable("This device has no Bluetooth. The simulator cannot connect to a strap.")
+        default:
+            phase = .unavailable("Bluetooth is starting up.")
+        }
+    }
+
+    func centralManager(
+        _ central: CBCentralManager,
+        didDiscover peripheral: CBPeripheral,
+        advertisementData: [String: Any],
+        rssi RSSI: NSNumber
+    ) {
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
+        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let looksLikeStrap = services.contains(Self.heartRateService)
+            || services.contains(Self.whoop4Service)
+            || name?.localizedCaseInsensitiveContains("whoop") == true
+        guard looksLikeStrap else { return }
+        upsert(peripheral, name: name, rssi: RSSI.intValue)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        phase = .connected(peripheral.name ?? "Strap")
+        peripheral.discoverServices([Self.heartRateService, Self.batteryService])
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        resetReadings()
+        phase = .idle
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        resetReadings()
+        phase = .idle
+    }
+}
+
+extension BLEManager: CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        for service in peripheral.services ?? [] {
+            peripheral.discoverCharacteristics([Self.heartRateMeasurement, Self.batteryLevel], for: service)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        for characteristic in service.characteristics ?? [] {
+            switch characteristic.uuid {
+            case Self.heartRateMeasurement:
+                peripheral.setNotifyValue(true, for: characteristic)
+            case Self.batteryLevel:
+                peripheral.readValue(for: characteristic)
+                peripheral.setNotifyValue(true, for: characteristic)
+            default:
+                break
+            }
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let data = characteristic.value else { return }
+        switch characteristic.uuid {
+        case Self.heartRateMeasurement:
+            ingest(data)
+        case Self.batteryLevel:
+            battery = data.first.map(Int.init)
+        default:
+            break
+        }
+    }
+}

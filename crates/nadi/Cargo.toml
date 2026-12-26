@@ -1,0 +1,12 @@
+[package]
+name = "nadi"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+# Swift links the static library; the plain lib keeps `cargo test` working.
+crate-type = ["lib", "staticlib"]
+
+[dependencies]
+uniffi.workspace = true
