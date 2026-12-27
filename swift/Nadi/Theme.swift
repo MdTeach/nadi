@@ -15,6 +15,8 @@ enum Theme {
     static let cardBorder = paper.opacity(0.06)
     static let sheet = Color(hex: 0x1A222C)
     static let lowBattery = Color(hex: 0xF29A5C)
+    static let good = Color(hex: 0x46B894)
+    static let destructive = Color(hex: 0xF2857C)
 
     /// Zone 0 (rest) to zone 5.
     static let zones: [Color] = [0x737B84, 0xB5C9D8, 0x3F9BD0, 0x46B894, 0xF8A65A, 0xF7631B].map(Color.init(hex:))

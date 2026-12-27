@@ -2,7 +2,7 @@ import Charts
 import NadiSDK
 import SwiftUI
 
-/// The strap itself: finding and connecting one, and its raw live readings once connected.
+/// The strap as a device: whether it is connected, charged and sending a clean signal.
 struct StrapView: View {
     @EnvironmentObject private var ble: BLEManager
 
@@ -22,6 +22,7 @@ struct StrapView: View {
         .navigationTitle("Strap")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .foregroundStyle(Theme.paper)
     }
 
     @ViewBuilder private var phaseView: some View {
@@ -41,10 +42,10 @@ struct StrapView: View {
                     Button("Forget this strap", action: ble.disconnect)
                 }
             } else {
-                LiveView(strapName: name, status: "Reconnecting… showing the last readings")
+                LiveView(strapName: name, isLive: false)
             }
         case .connected(let name):
-            LiveView(strapName: name, status: "Connected · live")
+            LiveView(strapName: name, isLive: true)
         }
     }
 }
@@ -88,7 +89,7 @@ private struct StrapListView: View {
     }
 }
 
-/// Everything the live screen draws, so it can be shown without a strap.
+/// Everything the strap screen draws, so it can be shown without a strap.
 struct LiveReadings {
     var strapName: String
     var bpm: Int?
@@ -99,15 +100,19 @@ struct LiveReadings {
     var lastPacketHex: String?
     var capturedPackets: Int
     var captureURL: URL?
-    var status = "Connected · live"
-    /// Why and when the strap last dropped, for telling a weak link from a refused pairing.
-    var dropNote: String?
+    var isLive = true
+    var lastDataAt: Date?
+    var rssi: Int?
+    var strapID: UUID?
+    var dropCount = 0
+    /// When and why the strap last dropped, for telling a weak link from a refused pairing.
+    var lastDrop: String?
 }
 
 private struct LiveView: View {
     @EnvironmentObject private var ble: BLEManager
     let strapName: String
-    let status: String
+    let isLive: Bool
 
     var body: some View {
         LiveScreen(
@@ -121,176 +126,411 @@ private struct LiveView: View {
                 lastPacketHex: ble.lastPacketHex,
                 capturedPackets: ble.capturedPackets,
                 captureURL: ble.captureURL,
-                status: status,
-                dropNote: ble.lastDrop.map { "Dropped \(ble.dropCount) time\(ble.dropCount == 1 ? "" : "s") since launch. Last: \($0)" }
+                isLive: isLive,
+                lastDataAt: ble.history.last?.at ?? ble.lastReading?.at,
+                rssi: ble.rssi,
+                strapID: ble.strapID,
+                dropCount: ble.dropCount,
+                lastDrop: ble.lastDrop
             ),
             disconnect: ble.disconnect
         )
     }
 }
 
+/// A plain-word grade with the figure behind it.
+private struct Grade {
+    enum Level {
+        case good, fair, poor
+
+        var colour: Color {
+            switch self {
+            case .good: Theme.good
+            case .fair: Theme.zone(4)
+            case .poor: Theme.zone(5)
+            }
+        }
+    }
+
+    private static let goodBeatShare = 0.95
+    private static let fairBeatShare = 0.80
+    private static let strongRssi = -65
+    private static let fairRssi = -80
+
+    let level: Level
+    let word: String
+    let detail: String
+
+    /// The share of recent beats that passed the filter in `clean_rr`.
+    static func heartSignal(_ hrv: HrvResult) -> Grade? {
+        guard hrv.beatsSeen > 0 else { return nil }
+        let share = Double(hrv.beatsUsed) / Double(hrv.beatsSeen)
+        let detail = "\(hrv.beatsUsed) of \(hrv.beatsSeen) beats"
+        if share >= goodBeatShare { return Grade(level: .good, word: "Good", detail: detail) }
+        if share >= fairBeatShare { return Grade(level: .fair, word: "Fair", detail: detail) }
+        return Grade(level: .poor, word: "Poor", detail: detail)
+    }
+
+    static func bluetooth(_ rssi: Int) -> Grade {
+        let detail = "\(rssi) dBm"
+        if rssi >= strongRssi { return Grade(level: .good, word: "Strong", detail: detail) }
+        if rssi >= fairRssi { return Grade(level: .fair, word: "Fair", detail: detail) }
+        return Grade(level: .poor, word: "Weak", detail: detail)
+    }
+}
+
 struct LiveScreen: View {
+    private static let freshSeconds: TimeInterval = 5
+
     let readings: LiveReadings
     let disconnect: () -> Void
+
+    @State private var showingDiagnostics = false
+    @State private var confirmingForget = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                header
-                chartCard
-                tiles
-                hrvNote
-                if let dropNote = readings.dropNote {
-                    Text(dropNote).font(.footnote).foregroundStyle(Theme.lowBattery)
-                }
-                PacketInspector(readings: readings)
+                overview
+                section("Device health") { health }
+                section("Live sensor") { sensor }
+                section("Device") { device }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
+        .scrollIndicators(.hidden)
         .foregroundStyle(Theme.paper)
-    }
-
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(readings.strapName).font(.headline)
-                Text(readings.status).font(.footnote).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Button("Forget", action: disconnect)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 44)
-                .overlay(Capsule().stroke(Theme.paper, lineWidth: 1))
+        .confirmationDialog("Forget this strap?", isPresented: $confirmingForget, titleVisibility: .visible) {
+            Button("Forget", role: .destructive, action: disconnect)
+        } message: {
+            Text("Nadi stops reconnecting to it. Your recorded activities are kept.")
         }
     }
 
-    private var chartCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(readings.bpm.map(String.init) ?? "--")
-                        .font(.system(size: 64, weight: .bold, design: .rounded).monospacedDigit())
-                        .contentTransition(.numericText())
-                    Text("bpm").font(.headline.weight(.medium)).foregroundStyle(Theme.muted)
+    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            CapsLabel(title).padding(.leading, 2)
+            content()
+        }
+    }
+
+    private var overview: some View {
+        VStack(spacing: 16) {
+            HStack(spacing: 16) {
+                StrapArt(live: readings.isLive)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(readings.strapName).font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                    HStack(spacing: 7) {
+                        Circle().fill(readings.isLive ? Theme.good : Theme.muted).frame(width: 8, height: 8)
+                        Text(readings.isLive ? "Connected" : "Reconnecting…")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(readings.isLive ? Theme.good : Theme.secondary)
+                    }
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("10 s median")
-                    if let range { Text("range \(range.lowerBound) to \(range.upperBound)") }
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Battery").font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                    Spacer()
+                    Text(readings.battery.map(String.init) ?? "--").font(Theme.rounded(24))
+                    Text("%").font(.system(size: 14)).foregroundStyle(Theme.secondary).padding(.leading, -5)
                 }
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
-            }
-
-            Chart(readings.history) { point in
-                LineMark(x: .value("Time", point.at), y: .value("Heart rate", point.bpm))
-                    .interpolationMethod(.monotone)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                    .foregroundStyle(Theme.waterOnInk)
-            }
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing) { _ in
-                    AxisGridLine().foregroundStyle(Theme.paper.opacity(0.16))
-                    AxisValueLabel().font(.caption.monospaced()).foregroundStyle(Theme.muted)
+                GeometryReader { geometry in
+                    let low = (readings.battery ?? 100) <= StrapStatus.lowBatteryPercent
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.paper.opacity(0.10))
+                        Capsule().fill(low ? Theme.lowBattery : Theme.paper)
+                            .frame(width: geometry.size.width * Double(readings.battery ?? 0) / 100)
+                    }
                 }
+                .frame(height: 8)
             }
-            .frame(height: 220)
-            .accessibilityLabel("Heart rate over the last five minutes")
-
-            HStack {
-                Text("5 min ago")
-                Spacer()
-                Text("now")
-            }
-            .font(.caption.monospaced())
-            .foregroundStyle(Theme.muted)
+            .accessibilityElement(children: .combine)
         }
-        .padding(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.hairline, lineWidth: 1))
+        .padding(18)
+        .glassCard(radius: 20)
     }
 
-    private var tiles: some View {
-        let hrv = readings.hrv
-        return Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-            GridRow {
-                Tile(title: "RMSSD", value: hrv.map { String(format: "%.0f", $0.rmssd) }, unit: "ms")
-                Tile(title: "SDNN", value: hrv.map { String(format: "%.0f", $0.sdnn) }, unit: "ms")
-                Tile(title: "Mean NN", value: hrv.map { String(format: "%.0f", $0.meanNn) }, unit: "ms")
-            }
-            GridRow {
-                Tile(title: "Beats used", value: hrv.map { "\($0.beatsUsed)" }, unit: hrv.map { "of \($0.beatsSeen)" })
-                Tile(
-                    title: "Last R-R",
-                    value: readings.lastPacket?.rrIntervalsMs.last.map { String(format: "%.0f", $0) },
-                    unit: "ms"
-                )
-                Tile(title: "Battery", value: readings.battery.map(String.init), unit: "%")
-            }
+    private var health: some View {
+        VStack(spacing: 0) {
+            InfoRow(label: "Last data", value: lastData)
+            InfoRow(label: "Heart signal", grade: readings.hrv.flatMap(Grade.heartSignal), placeholder: "Measuring…")
+            InfoRow(
+                label: "Bluetooth", grade: readings.rssi.map(Grade.bluetooth),
+                placeholder: readings.isLive ? "Measuring…" : "Not connected", last: true)
         }
+        .padding(.horizontal, 18)
+        .glassCard()
     }
 
-    private var hrvNote: some View {
-        Group {
-            if let hrv = readings.hrv {
-                let dropped = hrv.beatsSeen - hrv.beatsUsed
-                Text("HRV is an estimate: \(dropped) of the last \(hrv.beatsSeen) beats were filtered out as implausible.")
-            } else {
-                Text("HRV appears after about 20 clean beats. Sit still for a steadier reading.")
+    private var sensor: some View {
+        HStack(spacing: 16) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(readings.bpm.map(String.init) ?? "--")
+                    .font(.system(size: 34, weight: .regular, design: .rounded).monospacedDigit())
+                    .contentTransition(.numericText())
+                Text("bpm").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.secondary)
             }
+            .opacity(readings.isLive ? 1 : 0.5)
+            Spacer(minLength: 0)
+            Sparkline(history: readings.history)
+                .frame(width: 160, height: 56)
+                .opacity(readings.isLive ? 1 : 0.5)
         }
-        .font(.footnote)
-        .foregroundStyle(Theme.muted)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .glassCard()
+        .accessibilityElement(children: .combine)
     }
 
-    private var range: ClosedRange<Int>? {
-        let values = readings.history.map(\.bpm)
-        guard let low = values.min(), let high = values.max() else { return nil }
-        return low...high
+    private var device: some View {
+        VStack(spacing: 0) {
+            InfoRow(label: "Model", value: readings.strapName)
+            if let id = readings.strapID {
+                InfoRow(label: "Device ID", value: "…" + id.uuidString.suffix(4))
+            }
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showingDiagnostics.toggle() }
+            } label: {
+                HStack {
+                    Text("Diagnostics").font(.system(size: 15, weight: .medium))
+                    Spacer()
+                    if !showingDiagnostics {
+                        Text("HRV, raw packets").font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                    }
+                    Image(systemName: showingDiagnostics ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                }
+                .frame(minHeight: 46)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            divider
+            if showingDiagnostics {
+                Diagnostics(readings: readings)
+            }
+            Button {
+                confirmingForget = true
+            } label: {
+                Text("Forget this strap")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.destructive)
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 18)
+        .glassCard()
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Theme.divider).frame(height: 1)
+    }
+
+    private var lastData: String {
+        guard let at = readings.lastDataAt else { return "None yet" }
+        if readings.isLive, Date().timeIntervalSince(at) < Self.freshSeconds { return "Just now" }
+        return Calendar.current.isDateInToday(at)
+            ? at.formatted(date: .omitted, time: .shortened)
+            : at.formatted(date: .abbreviated, time: .shortened)
     }
 }
 
-private struct PacketInspector: View {
+private struct InfoRow: View {
+    let label: String
+    var value: String?
+    var grade: Grade?
+    var placeholder = ""
+    var last = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Text(label).font(.system(size: 15)).foregroundStyle(Theme.secondary)
+            Spacer(minLength: 8)
+            if let grade {
+                Circle().fill(grade.level.colour).frame(width: 7, height: 7)
+                (Text(grade.word).fontWeight(.semibold) + Text(" · \(grade.detail)").foregroundColor(Theme.secondary))
+                    .font(Theme.rounded(15, .regular))
+            } else {
+                Text(value ?? placeholder)
+                    .font(Theme.rounded(15, .semibold))
+                    .foregroundStyle(value == nil ? Theme.secondary : Theme.paper)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(minHeight: 46)
+        .overlay(alignment: .bottom) {
+            if !last { Rectangle().fill(Theme.divider).frame(height: 1) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The last five minutes of heart rate, small and without axes.
+private struct Sparkline: View {
+    let history: [HRPoint]
+
+    var body: some View {
+        let low = Double((history.map(\.bpm).min() ?? 60) - 6)
+        let high = Double((history.map(\.bpm).max() ?? 120) + 4)
+        Chart(history) { point in
+            AreaMark(
+                x: .value("Time", point.at),
+                yStart: .value("Floor", low),
+                yEnd: .value("Heart rate", Double(point.bpm))
+            )
+            .interpolationMethod(.monotone)
+            .foregroundStyle(
+                LinearGradient(
+                    colors: [Theme.waterOnInk.opacity(0.30), Theme.waterOnInk.opacity(0)],
+                    startPoint: .top, endPoint: .bottom))
+            LineMark(x: .value("Time", point.at), y: .value("Heart rate", Double(point.bpm)))
+                .interpolationMethod(.monotone)
+                .lineStyle(StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .foregroundStyle(Theme.waterOnInk)
+        }
+        .chartYScale(domain: low...high)
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .accessibilityLabel("Heart rate over the last five minutes")
+    }
+}
+
+/// A band with its sensor pod, seen from the side.
+private struct StrapArt: View {
+    let live: Bool
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 24).stroke(Theme.paper.opacity(0.22), lineWidth: 11)
+                .frame(width: 48, height: 74)
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(hex: 0x1B242E))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.paper.opacity(0.55), lineWidth: 1.5))
+                .overlay {
+                    VStack(spacing: 7) {
+                        Circle().fill(live ? Theme.good : Theme.muted).frame(width: 5, height: 5)
+                        Circle().fill((live ? Theme.good : Theme.muted).opacity(0.45)).frame(width: 5, height: 5)
+                    }
+                }
+                .frame(width: 24, height: 36)
+                .offset(x: -23)
+            RoundedRectangle(cornerRadius: 3)
+                .fill(Color(hex: 0x1B242E))
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.paper.opacity(0.4), lineWidth: 1.5))
+                .frame(width: 12, height: 16)
+                .offset(x: 24)
+        }
+        .frame(width: 76, height: 84)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The figures for checking Nadi itself: variability, the newest raw packet, and dropped connections.
+private struct Diagnostics: View {
     let readings: LiveReadings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(readings.lastPacketHex ?? "--")
-                    .font(.title3.monospaced())
-                    .textSelection(.enabled)
-                Spacer()
-                Text("0x2A37").font(.caption.monospaced()).foregroundStyle(Theme.mutedOnPaper)
-            }
-            if let packet = readings.lastPacket {
-                Text(summary(of: packet))
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Theme.mutedOnPaper)
-            }
-            HStack {
-                Text("\(readings.capturedPackets) packets recorded")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(Theme.mutedOnPaper)
-                Spacer()
-                if let url = readings.captureURL {
-                    ShareLink("Export", item: url)
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .overlay(Capsule().stroke(Theme.ink, lineWidth: 1))
+        VStack(spacing: 0) {
+            block { variability }
+            block { packet }
+            if let lastDrop = readings.lastDrop {
+                block {
+                    Text("Connection drops").font(.system(size: 14, weight: .semibold))
+                    Text("\(readings.dropCount) since launch · last \(lastDrop)")
+                        .font(Theme.rounded(13, .regular))
+                        .foregroundStyle(Theme.secondary)
                 }
             }
         }
-        .foregroundStyle(Theme.ink)
-        .tint(Theme.ink)
+    }
+
+    private func block(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) { content() }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 16)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.divider).frame(height: 1) }
+    }
+
+    @ViewBuilder private var variability: some View {
+        let hrv = readings.hrv
+        HStack {
+            Text("Heart rate variability").font(.system(size: 14, weight: .semibold))
+            Spacer()
+            Text("Estimate")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .overlay(Capsule().stroke(Theme.divider, lineWidth: 1))
+        }
+        HStack(spacing: 0) {
+            figure("RMSSD", hrv?.rmssd, first: true)
+            figure("SDNN", hrv?.sdnn)
+            figure("Mean NN", hrv?.meanNn)
+        }
+        if let hrv {
+            let beat = readings.lastPacket?.rrIntervalsMs.last.map { String(format: " · last beat %.0f ms", $0) } ?? ""
+            Text("\(hrv.beatsUsed) of \(hrv.beatsSeen) beats used\(beat)")
+                .font(Theme.rounded(13, .regular))
+                .foregroundStyle(Theme.secondary)
+        } else {
+            Text("Appears after about 20 clean beats. Sit still for a steadier reading.")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func figure(_ label: String, _ value: Double?, first: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CapsLabel(label)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value.map { String(format: "%.0f", $0) } ?? "--").font(Theme.rounded(26))
+                Text("ms").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary)
+            }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(Theme.paper, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.leading, first ? 0 : 14)
+        .overlay(alignment: .leading) {
+            if !first { Rectangle().fill(Theme.divider).frame(width: 1) }
+        }
+    }
+
+    @ViewBuilder private var packet: some View {
+        HStack {
+            Text("Raw packet").font(.system(size: 14, weight: .semibold))
+            Spacer()
+            Text("0x2A37").font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
+        }
+        Text(readings.lastPacketHex ?? "--")
+            .font(.system(size: 19, design: .monospaced))
+            .foregroundStyle(Theme.waterOnInk)
+            .textSelection(.enabled)
+        if let packet = readings.lastPacket {
+            Text(summary(of: packet))
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Theme.secondary)
+        }
+        HStack {
+            Text("\(readings.capturedPackets) packets recorded")
+                .font(Theme.rounded(13, .regular))
+                .foregroundStyle(Theme.secondary)
+            Spacer()
+            if let url = readings.captureURL {
+                ShareLink("Export", item: url)
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 32)
+                    .overlay(Capsule().stroke(Theme.paper.opacity(0.3), lineWidth: 1))
+                    .frame(minHeight: 44)
+            }
+        }
     }
 
     private func summary(of packet: HeartRateMeasurement) -> String {
@@ -306,29 +546,5 @@ private struct PacketInspector: View {
             ? packet.rrIntervalsMs.map { String(format: "%.0f", $0) }.joined(separator: ", ") + " ms"
             : "absent"
         return "\(packet.bpm) bpm (\(rate)) · \(contact) · R-R \(intervals)"
-    }
-}
-
-private struct Tile: View {
-    let title: String
-    let value: String?
-    let unit: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(Theme.muted)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value ?? "--")
-                    .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
-                if value != nil, let unit {
-                    Text(unit).font(.footnote.weight(.medium))
-                }
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.hairline, lineWidth: 1))
     }
 }

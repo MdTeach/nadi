@@ -46,6 +46,7 @@ final class BLEManager: NSObject, ObservableObject {
     private static let rememberedStrapKey = "rememberedStrap"
     private static let lastReadingKey = "lastReading"
     private static let lastReadingSaveInterval: TimeInterval = 15
+    private static let rssiInterval: TimeInterval = 5
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var straps: [DiscoveredStrap] = []
@@ -62,6 +63,8 @@ final class BLEManager: NSObject, ObservableObject {
     /// Why the strap last dropped, and how many times it has since launch.
     @Published private(set) var lastDrop: String?
     @Published private(set) var dropCount = 0
+    /// Bluetooth signal strength of the live connection, in dBm.
+    @Published private(set) var rssi: Int?
 
     private var central: CBCentralManager!
     private var mock: MockFeed?
@@ -69,6 +72,12 @@ final class BLEManager: NSObject, ObservableObject {
     private var session = LiveSession()
     private let capture = CaptureStore()
     private var lastReadingSavedAt = Date.distantPast
+    private var rssiReadAt = Date.distantPast
+
+    /// The identifier iOS gives the remembered strap. It is specific to this phone.
+    var strapID: UUID? {
+        peripheral?.identifier ?? UserDefaults.standard.string(forKey: Self.rememberedStrapKey).flatMap(UUID.init)
+    }
 
     override init() {
         super.init()
@@ -142,6 +151,10 @@ final class BLEManager: NSObject, ObservableObject {
             break
         }
         remember(at: now)
+        if let peripheral, now.timeIntervalSince(rssiReadAt) >= Self.rssiInterval {
+            rssiReadAt = now
+            peripheral.readRSSI()
+        }
     }
 
     private func remember(at now: Date) {
@@ -162,6 +175,7 @@ final class BLEManager: NSObject, ObservableObject {
         lastDrop = "\(time): \(error?.localizedDescription ?? "the strap closed the connection")"
         peripheral = nil
         hrv = nil
+        rssi = nil
         session = LiveSession()
         capture.end()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -198,6 +212,7 @@ final class BLEManager: NSObject, ObservableObject {
     private func resetReadings() {
         peripheral = nil
         bpm = nil
+        rssi = nil
         hrv = nil
         battery = nil
         history = []
@@ -304,6 +319,10 @@ extension BLEManager: CBPeripheralDelegate {
                 break
             }
         }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        if error == nil { rssi = RSSI.intValue }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {

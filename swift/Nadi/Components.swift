@@ -110,6 +110,14 @@ struct StatusPill: View {
     }
 }
 
+extension View {
+    /// The translucent card every screen puts its content on.
+    func glassCard(radius: CGFloat = 18) -> some View {
+        background(Theme.card, in: RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).stroke(Theme.cardBorder, lineWidth: 1))
+    }
+}
+
 struct CapsLabel: View {
     let text: String
 
