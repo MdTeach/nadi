@@ -115,6 +115,10 @@ private struct Row: View {
 
 /// Asks for the profile on first launch, and edits it afterwards.
 struct ProfileForm: View {
+    private enum Field {
+        case name, age, height, weight, maxHeartRate
+    }
+
     private enum Limits {
         static let age = 10...100
         static let heightCm = 80.0...250.0
@@ -132,7 +136,7 @@ struct ProfileForm: View {
     @State private var height: String
     @State private var weight: String
     @State private var maxHeartRate: String
-    @FocusState private var editing: Bool
+    @FocusState private var focus: Field?
 
     init(existing: Profile?, onCancel: (() -> Void)? = nil, onSave: @escaping (Profile) -> Void) {
         self.existing = existing
@@ -160,22 +164,29 @@ struct ProfileForm: View {
                     Card {
                         field("Name") {
                             TextField("Your name", text: $name)
+                                .focused($focus, equals: .name)
                                 .textContentType(.givenName)
                                 .autocorrectionDisabled()
                         }
-                        field("Age") { TextField("years", text: $age).keyboardType(.numberPad) }
+                        field("Age") { TextField("years", text: $age).keyboardType(.numberPad).focused($focus, equals: .age) }
                         field("Gender") {
                             Picker("Gender", selection: $gender) {
                                 ForEach(Profile.Gender.allCases) { Text($0.title).tag($0) }
                             }
                             .pickerStyle(.menu)
                         }
-                        field("Height") { TextField("cm", text: $height).keyboardType(.decimalPad) }
-                        field("Weight", last: true) { TextField("kg", text: $weight).keyboardType(.decimalPad) }
+                        field("Height") {
+                            TextField("cm", text: $height).keyboardType(.decimalPad).focused($focus, equals: .height)
+                        }
+                        field("Weight", last: true) {
+                            TextField("kg", text: $weight).keyboardType(.decimalPad).focused($focus, equals: .weight)
+                        }
                     }
                     Card {
                         field("Max heart rate", last: true) {
-                            TextField("optional, bpm", text: $maxHeartRate).keyboardType(.numberPad)
+                            TextField("optional, bpm", text: $maxHeartRate)
+                                .keyboardType(.numberPad)
+                                .focused($focus, equals: .maxHeartRate)
                         }
                     }
                     Text("Leave max heart rate empty to estimate it from your age (208 − 0.7 × age).")
@@ -202,10 +213,9 @@ struct ProfileForm: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 28)
                 .padding(.bottom, 24)
-                .focused($editing)
                 // Number pads have no return key, so a tap outside the fields puts the keyboard away.
                 .background {
-                    Color.clear.contentShape(Rectangle()).onTapGesture { editing = false }
+                    Color.clear.contentShape(Rectangle()).onTapGesture { focus = nil }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -213,15 +223,15 @@ struct ProfileForm: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
                 Spacer()
-                Button("Done") { editing = false }
+                Button("Done") { focus = nil }
                     .font(.system(size: 16, weight: .semibold))
                     .frame(minWidth: 64, minHeight: 44)
             }
             .padding(.horizontal, 12)
             .background(.ultraThinMaterial)
-            .frame(height: editing ? nil : 0)
+            .frame(height: focus == nil ? 0 : nil)
             .clipped()
-            .accessibilityHidden(!editing)
+            .accessibilityHidden(focus == nil)
         }
         .foregroundStyle(Theme.paper)
         .tint(Theme.paper)
