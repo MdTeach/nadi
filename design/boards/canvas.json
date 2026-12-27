@@ -1,0 +1,108 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-26T12:00:00Z"
+  },
+  "title": "Nadi screens",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Dashboard.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "1: Home",
+      "radius": 36
+    },
+    "HomeEmpty.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "1a: Home, no activities",
+      "radius": 36
+    },
+    "HomePast.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "1b: Home, earlier day",
+      "radius": 36
+    },
+    "Picker.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "1c: Start, choose activity",
+      "radius": 36
+    },
+    "Activity.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "1d: Activity running",
+      "radius": 36
+    },
+    "Zones.dc.html": {
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "2: Activity detail and zones",
+      "radius": 36
+    },
+    "Profile.dc.html": {
+      "x": 2820,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "3: Profile",
+      "radius": 36
+    },
+    "Strap.dc.html": {
+      "x": 3290,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "4: Strap",
+      "radius": 36
+    },
+    "StrapDiag.dc.html": {
+      "x": 3760,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "4a: Strap, diagnostics open",
+      "radius": 36
+    },
+    "States.dc.html": {
+      "x": 4230,
+      "y": 0,
+      "w": 390,
+      "h": 330,
+      "title": "Strap states (status pill)",
+      "radius": 36
+    }
+  },
+  "order": [
+    "Dashboard.dc.html",
+    "HomeEmpty.dc.html",
+    "HomePast.dc.html",
+    "Picker.dc.html",
+    "Activity.dc.html",
+    "Zones.dc.html",
+    "Profile.dc.html",
+    "Strap.dc.html",
+    "StrapDiag.dc.html",
+    "States.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
