@@ -19,7 +19,7 @@ if [ -z "$DEVICE" ]; then
 fi
 
 xcrun simctl bootstatus "$DEVICE" -b >/dev/null
-open -a Simulator
+open -a Simulator 2>/dev/null || true
 
 xcodebuild -project swift/Nadi.xcodeproj -scheme Nadi -destination "id=$DEVICE" \
   -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
