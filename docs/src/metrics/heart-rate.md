@@ -40,5 +40,5 @@ One spike of 200 bpm among nine samples near 60 moves the mean to 74 and leaves 
 
 ## Open questions
 
-- Should samples flagged as poor sensor contact be excluded? They are not today.
+- Should samples flagged as poor sensor contact be excluded?
 - Is 10 s right during exercise, where a faster response may be wanted?

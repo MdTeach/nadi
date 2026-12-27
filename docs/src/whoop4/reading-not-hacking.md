@@ -6,7 +6,7 @@ Nadi reads measurements from a strap its user owns. It does not break into anyth
 
 - **Listens to a device you own.** The strap is on your wrist and the data is about your body.
 - **Uses the strap's own Bluetooth interface.** The strap offers its data to a connected phone. Nadi connects as a phone and reads what is offered.
-- **Uses a public standard today.** Everything Nadi currently reads comes over the standard Bluetooth heart-rate channel, the one every heart-rate monitor implements.
+- **Uses a public standard.** Live heart rate comes over the standard Bluetooth heart-rate channel, the one every heart-rate monitor implements.
 - **Computes its own numbers.** Every metric comes from a formula in this book, applied to data stored on your phone.
 
 ## What Nadi never does
@@ -37,7 +37,7 @@ The aim is not to avoid paying for anything. It is to be able to change the soft
 
 ## References
 
-- [Bluetooth SIG, Heart Rate Service](https://www.bluetooth.com/specifications/specs/heart-rate-service/). The public standard Nadi reads today.
+- [Bluetooth SIG, Heart Rate Service](https://www.bluetooth.com/specifications/specs/heart-rate-service/). The public standard.
 - [bWanShiTong, reverse engineering the WHOOP 4.0](https://github.com/bWanShiTong/reverse-engineering-whoop-post) and [NOOP, Bluetooth notes](https://github.com/muftiarfan/noop/blob/main/docs/BLE_REVERSE_ENGINEERING.md). Published observations of the custom channel.
 - [OpenStrap Edge, issue 673](https://github.com/OpenStrap/edge/issues/673). The report that newer firmware requires a WHOOP-issued credential.
 

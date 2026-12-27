@@ -68,4 +68,4 @@ The core keeps one session of state per connection. A new session starts on ever
 ## Not built yet
 
 - **Storage.** Raw packets are written to a [capture file](protocol/capture.md) per connection. There is no database, and derived values are not stored.
-- **A state machine for the connection.** Scan, connect and subscribe are handled as they happen today. The custom channel needs strict ordering and will need one.
+- **A state machine for the connection.** Scan, connect and subscribe are handled as they happen. The custom channel needs strict ordering and will need one.

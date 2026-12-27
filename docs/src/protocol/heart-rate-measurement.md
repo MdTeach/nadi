@@ -41,14 +41,14 @@ The packet is variable length. A flags byte, a [bit field](https://en.wikipedia.
 
 ## Flags
 
-| Bit | Mask | Meaning | Used by Nadi |
-|---|---|---|---|
-| 0 | `0x01` | Heart rate is `u16` (else `u8`) | Yes |
-| 1 | `0x02` | Sensor contact detected | Decoded, not acted on |
-| 2 | `0x04` | Sensor contact feature supported | Decoded, not acted on |
-| 3 | `0x08` | Energy expended field present | Decoded, not acted on |
-| 4 | `0x10` | R-R intervals present | Yes |
-| 5 to 7 | | Reserved | No |
+| Bit | Mask | Meaning |
+|---|---|---|
+| 0 | `0x01` | Heart rate is `u16` (else `u8`) |
+| 1 | `0x02` | Sensor contact detected |
+| 2 | `0x04` | Sensor contact feature supported |
+| 3 | `0x08` | Energy expended field present |
+| 4 | `0x10` | R-R intervals present |
+| 5 to 7 | | Reserved |
 
 ## R-R conversion
 

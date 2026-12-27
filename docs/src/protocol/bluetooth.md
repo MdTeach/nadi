@@ -4,13 +4,13 @@ The strap is a [Bluetooth Low Energy](https://en.wikipedia.org/wiki/Bluetooth_Lo
 
 ## Services on the WHOOP 4.0
 
-| Service | UUID | Used by Nadi | Defined by |
-|---|---|---|---|
-| Heart Rate | `0x180D` | Yes | [Bluetooth Heart Rate Service](https://www.bluetooth.com/specifications/specs/heart-rate-service/) |
-| Battery | `0x180F` | Yes | [Bluetooth Battery Service](https://www.bluetooth.com/specifications/specs/battery-service/) |
-| WHOOP custom | `61080001-8d6d-82b8-614a-1c8cb0f8dcc6` | Not yet | WHOOP; described by [bWanShiTong](https://github.com/bWanShiTong/reverse-engineering-whoop-post) and [NOOP](https://github.com/muftiarfan/noop/blob/main/docs/BLE_REVERSE_ENGINEERING.md) |
+| Service | UUID | Defined by |
+|---|---|---|
+| Heart Rate | `0x180D` | [Bluetooth Heart Rate Service](https://www.bluetooth.com/specifications/specs/heart-rate-service/) |
+| Battery | `0x180F` | [Bluetooth Battery Service](https://www.bluetooth.com/specifications/specs/battery-service/) |
+| WHOOP custom | `61080001-8d6d-82b8-614a-1c8cb0f8dcc6` | WHOOP; described by [bWanShiTong](https://github.com/bWanShiTong/reverse-engineering-whoop-post) and [NOOP](https://github.com/muftiarfan/noop/blob/main/docs/BLE_REVERSE_ENGINEERING.md) |
 
-## Characteristics Nadi uses
+## Characteristics
 
 | Characteristic | UUID | Access | Value |
 |---|---|---|---|

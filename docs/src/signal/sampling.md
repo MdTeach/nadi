@@ -10,7 +10,7 @@
 | Beat rate | One event per heartbeat, detected by the strap from the optical signal | Your heart rate: about 1 Hz at 60 bpm |
 | Report rate | How often the strap sends a heart-rate notification | Mean gap 0.96 s, longest 1.05 s, measured over 23 packets on 2026-12-26 |
 
-Nadi does not see the sensor-rate signal on the standard heart-rate service. The strap does the beat detection itself and sends the result.
+The sensor-rate signal is not sent on the standard heart-rate service. The strap does the beat detection itself and sends the result.
 
 ## What arrives
 
@@ -41,7 +41,7 @@ The standard packet carries no timestamp. Nadi stamps each notification with the
 
 - Heart-rate smoothing works on a time window, using arrival timestamps. See [Heart rate](../metrics/heart-rate.md).
 - HRV works on a count of beats, not a span of time. See [Heart rate variability](../metrics/hrv.md).
-- A lost notification loses its R-R intervals. The next interval then appears to follow the last one received, which creates a false successive difference. Nadi does not detect this yet.
+- A lost notification loses its R-R intervals. The next interval then appears to follow the last one received, which creates a false successive difference.
 
 ## Open questions
 

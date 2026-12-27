@@ -6,7 +6,7 @@ That is why it suits Nadi. The strap is the instrument, and the interpretation i
 
 ## What it measures
 
-The sensor list comes from [WHOOP's own description of the 4.0](https://www.whoop.com/thelocker/chief-technology-officer-whoop-4-0-accuracy) and an [independent review](https://dcrainmaker.com/2021/11/whoop-platform-review.html), not from anything Nadi has observed.
+The sensor list comes from [WHOOP's own description of the 4.0](https://www.whoop.com/thelocker/chief-technology-officer-whoop-4-0-accuracy) and an [independent review](https://dcrainmaker.com/2021/11/whoop-platform-review.html).
 
 | Sensor | Measures | Used for |
 |---|---|---|
