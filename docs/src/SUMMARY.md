@@ -29,6 +29,7 @@
 # Metrics
 
 - [Heart rate](metrics/heart-rate.md)
+- [Heart rate zones](metrics/zones.md)
 - [Heart rate variability](metrics/hrv.md)
 - [Sleep](metrics/sleep.md)
 - [Strain](metrics/strain.md)

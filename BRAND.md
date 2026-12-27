@@ -32,7 +32,7 @@ The identity follows the product's split.
 
 ## Colour
 
-The identity is one colour on one ground. No gradients, no second brand colour.
+The identity is one colour on one ground. No gradients, no second brand colour. The app has two exceptions, listed under [Inside the app](#inside-the-app).
 
 | Token | Hex | Role |
 |---|---|---|
@@ -42,6 +42,11 @@ The identity is one colour on one ground. No gradients, no second brand colour.
 | Water on Ink | `#4FB3C8` | The same role on the dark live screen, where Water is too dim for a thin line |
 
 Never signal state with colour alone; pair it with a label or shape.
+
+### Inside the app
+
+- **Ground.** Every screen sits on one dark ground: Ink shading to near-black, with a soft Water glow at the top left and two much fainter glows (green, amber) at the right edge and the bottom. It is the only gradient in the product.
+- **Heart rate zones.** Six colours, rest to zone 5: `#737B84`, `#B5C9D8`, `#3F9BD0`, `#46B894`, `#F8A65A`, `#F7631B`. They follow the palette WHOOP uses, so the zones read the same in both apps. Use them only for zones, and always next to the zone's name.
 
 ## Type
 

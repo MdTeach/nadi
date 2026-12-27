@@ -1,0 +1,252 @@
+import Charts
+import NadiSDK
+import SwiftUI
+
+/// What the strap is doing, as the status pill shows it.
+enum StrapStatus: Equatable {
+    static let lowBatteryPercent = 20
+
+    case live(bpm: Int?, battery: Int?)
+    case connecting
+    case disconnected
+}
+
+extension BLEManager {
+    /// The strap being connected to or already connected.
+    var strapName: String? {
+        switch phase {
+        case .connected(let name), .connecting(let name): name
+        default: nil
+        }
+    }
+
+    var isLive: Bool {
+        if case .connected = phase { return true }
+        return false
+    }
+
+    var status: StrapStatus {
+        switch phase {
+        case .connected: .live(bpm: bpm, battery: battery)
+        case .connecting, .scanning: .connecting
+        case .idle, .unavailable: .disconnected
+        }
+    }
+}
+
+struct StatusPill: View {
+    let status: StrapStatus
+
+    var body: some View {
+        HStack(spacing: 7) {
+            switch status {
+            case .live(let bpm, let battery):
+                Image(systemName: "heart.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.waterOnInk)
+                    .symbolEffect(.pulse, options: .repeating)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(bpm.map(String.init) ?? "--").contentTransition(.numericText())
+                    Text("bpm").fontWeight(.medium).foregroundStyle(Theme.secondary)
+                }
+                if let battery {
+                    let low = battery <= StrapStatus.lowBatteryPercent
+                    Rectangle().fill(Theme.paper.opacity(0.18)).frame(width: 1, height: 14)
+                    Image(systemName: batterySymbol(battery))
+                        .font(.system(size: 13))
+                        .foregroundStyle(low ? Theme.lowBattery : Theme.paper)
+                    Text(low ? "\(battery)% · Low" : "\(battery)%")
+                }
+            case .connecting:
+                ProgressView().controlSize(.mini).tint(Theme.paper)
+                Text("Connecting…").foregroundStyle(Theme.secondary)
+            case .disconnected:
+                Image(systemName: "heart").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                Text("Not connected").foregroundStyle(Theme.secondary)
+            }
+        }
+        .font(Theme.rounded(13, .semibold))
+        .foregroundStyle(Theme.paper)
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .background(Theme.paper.opacity(0.06), in: Capsule())
+        .overlay(Capsule().stroke(Theme.divider, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func batterySymbol(_ percent: Int) -> String {
+        switch percent {
+        case ..<13: "battery.0percent"
+        case ..<38: "battery.25percent"
+        case ..<63: "battery.50percent"
+        case ..<88: "battery.75percent"
+        default: "battery.100percent"
+        }
+    }
+}
+
+struct CapsLabel: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 10.5, weight: .semibold))
+            .kerning(1.6)
+            .foregroundStyle(Theme.secondary)
+    }
+}
+
+/// Three figures in a row, such as average, peak and lowest heart rate.
+struct StatRow: View {
+    let items: [(label: String, value: Int?)]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                VStack(alignment: .leading, spacing: 6) {
+                    CapsLabel(item.label)
+                    Text(item.value.map(String.init) ?? "--")
+                        .font(Theme.rounded(28))
+                        .contentTransition(.numericText())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, index == 0 ? 0 : 16)
+                .overlay(alignment: .leading) {
+                    if index != 0 { Rectangle().fill(Theme.divider).frame(width: 1) }
+                }
+            }
+        }
+        .foregroundStyle(Theme.paper)
+    }
+}
+
+/// A thin bar split by the time spent in each zone.
+struct ZoneBar: View {
+    let zoneSecs: [Double]
+    var height: CGFloat = 7
+
+    var body: some View {
+        let total = zoneSecs.reduce(0, +)
+        GeometryReader { geometry in
+            HStack(spacing: 2) {
+                if total > 0 {
+                    ForEach(Array(zoneSecs.enumerated()), id: \.offset) { zone, secs in
+                        if secs > 0 {
+                            Capsule().fill(Theme.zone(zone))
+                                .frame(width: max(height, (geometry.size.width - 10) * secs / total))
+                        }
+                    }
+                } else {
+                    Capsule().fill(Theme.paper.opacity(0.10))
+                }
+            }
+            .frame(width: geometry.size.width, alignment: .leading)
+            .clipped()
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+struct ActivityIcon: View {
+    let kind: ActivityKind
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image(systemName: kind.symbol)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(Theme.paper)
+            .frame(width: size, height: size)
+            .background(Theme.paper.opacity(0.07), in: Circle())
+            .overlay(Circle().stroke(Theme.divider, lineWidth: 1))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Heart rate over an activity: a line with a fading fill, and both axes when `start` is given.
+struct HeartChart: View {
+    private static let maxPoints = 240
+    private static let timeTickCount = 4
+
+    let samples: [Activity.Sample]
+    /// The activity's start; when set, the chart labels clock time and bpm.
+    var start: Date?
+
+    var body: some View {
+        let points = thinned
+        let low = Double((points.map(\.bpm).min() ?? 60) - 12)
+        let high = Double((points.map(\.bpm).max() ?? 120) + 8)
+        let first = points.first?.t ?? 0
+        let last = max(points.last?.t ?? 1, first + 1)
+        Chart(points, id: \.t) { point in
+            AreaMark(
+                x: .value("Time", point.t),
+                yStart: .value("Floor", low),
+                yEnd: .value("Heart rate", Double(point.bpm))
+            )
+            .interpolationMethod(.monotone)
+            .foregroundStyle(
+                LinearGradient(
+                    colors: [Theme.waterOnInk.opacity(0.30), Theme.waterOnInk.opacity(0)],
+                    startPoint: .top, endPoint: .bottom))
+            LineMark(x: .value("Time", point.t), y: .value("Heart rate", Double(point.bpm)))
+                .interpolationMethod(.monotone)
+                .lineStyle(StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .foregroundStyle(Theme.waterOnInk)
+        }
+        .chartYScale(domain: low...high)
+        .chartXScale(domain: first...last)
+        .chartXAxis {
+            AxisMarks(values: timeTicks(from: first, to: last)) { value in
+                AxisTick().foregroundStyle(Theme.paper.opacity(0.3))
+                AxisValueLabel(anchor: value.index == Self.timeTickCount - 1 ? .topTrailing : .topLeading) {
+                    if let start, let seconds = value.as(Double.self) {
+                        Text(start.addingTimeInterval(seconds), format: .dateTime.hour().minute())
+                    }
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(Theme.secondary)
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
+                AxisGridLine().foregroundStyle(Theme.paper.opacity(0.07))
+                AxisValueLabel().font(.system(size: 10)).foregroundStyle(Theme.secondary)
+            }
+        }
+        .chartXAxis(start == nil ? .hidden : .visible)
+        .chartYAxis(start == nil ? .hidden : .visible)
+        .accessibilityLabel("Heart rate over the activity")
+    }
+
+    private func timeTicks(from first: Double, to last: Double) -> [Double] {
+        (0..<Self.timeTickCount).map { first + (last - first) * Double($0) / Double(Self.timeTickCount - 1) }
+    }
+
+    private var thinned: [Activity.Sample] {
+        guard samples.count > Self.maxPoints else { return samples }
+        let step = Int((Double(samples.count) / Double(Self.maxPoints)).rounded(.up))
+        return stride(from: 0, to: samples.count, by: step).map { samples[$0] }
+    }
+}
+
+enum Format {
+    /// "62" for a whole number, "62.5" otherwise.
+    static func number(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
+    /// "54 min", or "2 h 11 min" from an hour up.
+    static func minutes(_ duration: TimeInterval) -> String {
+        let total = Int((duration / 60).rounded())
+        return total < 60 ? "\(total) min" : "\(total / 60) h \(total % 60) min"
+    }
+
+    /// Hours, minutes and seconds as "0:54:00".
+    static func clock(_ duration: TimeInterval) -> (hoursMinutes: String, seconds: String) {
+        let total = Int(duration.rounded())
+        return (String(format: "%d:%02d", total / 3600, total / 60 % 60), String(format: "%02d", total % 60))
+    }
+}
