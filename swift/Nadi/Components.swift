@@ -25,6 +25,11 @@ extension BLEManager {
         return false
     }
 
+    /// The last reading, when the strap is not live right now.
+    var staleReading: LastReading? {
+        isLive ? nil : lastReading
+    }
+
     var status: StrapStatus {
         switch phase {
         case .connected: .live(bpm: bpm, battery: battery)
@@ -36,6 +41,8 @@ extension BLEManager {
 
 struct StatusPill: View {
     let status: StrapStatus
+    /// Shown dimmed while the strap is away, so the pill is never blank.
+    var stale: LastReading?
 
     var body: some View {
         HStack(spacing: 7) {
@@ -59,19 +66,37 @@ struct StatusPill: View {
                 }
             case .connecting:
                 ProgressView().controlSize(.mini).tint(Theme.paper)
-                Text("Connecting…").foregroundStyle(Theme.secondary)
+                if let stale {
+                    staleText(stale)
+                } else {
+                    Text("Connecting…").foregroundStyle(Theme.secondary)
+                }
             case .disconnected:
                 Image(systemName: "heart").font(.system(size: 11)).foregroundStyle(Theme.muted)
-                Text("Not connected").foregroundStyle(Theme.secondary)
+                if let stale {
+                    staleText(stale)
+                } else {
+                    Text("Not connected").foregroundStyle(Theme.secondary)
+                }
             }
         }
         .font(Theme.rounded(13, .semibold))
         .foregroundStyle(Theme.paper)
+        .lineLimit(1)
+        .fixedSize()
         .padding(.horizontal, 12)
         .frame(height: 32)
         .background(Theme.paper.opacity(0.06), in: Capsule())
         .overlay(Capsule().stroke(Theme.divider, lineWidth: 1))
         .accessibilityElement(children: .combine)
+    }
+
+    /// "72 bpm · 14:02": the last reading and when it was taken.
+    private func staleText(_ reading: LastReading) -> some View {
+        let value = reading.bpm.map { "\($0) bpm" } ?? reading.battery.map { "\($0)%" } ?? reading.strapName
+        return Text("\(value) · \(reading.at.formatted(date: .omitted, time: .shortened))")
+            .foregroundStyle(Theme.secondary)
+            .accessibilityLabel("Last reading \(value) at \(reading.at.formatted(date: .omitted, time: .shortened))")
     }
 
     private func batterySymbol(_ percent: Int) -> String {

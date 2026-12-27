@@ -87,13 +87,14 @@ struct RunningView: View {
         return ZStack {
             Circle().stroke(Theme.paper.opacity(0.08), lineWidth: 5)
             Circle()
-                .stroke(colour, lineWidth: 5)
+                .stroke(colour.opacity(ble.isLive ? 1 : 0.4), lineWidth: 5)
                 .shadow(color: colour.opacity(0.45), radius: 12)
                 .animation(.easeInOut(duration: 0.4), value: zone)
             VStack(spacing: 2) {
                 Text(ble.bpm.map(String.init) ?? "--")
                     .font(.system(size: 68, weight: .light, design: .rounded).monospacedDigit())
                     .contentTransition(.numericText())
+                    .opacity(ble.isLive ? 1 : 0.5)
                 Text("bpm").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.secondary)
                 Text(zoneTitle(zone))
                     .font(.system(size: 12, weight: .semibold))
@@ -137,7 +138,8 @@ struct RunningView: View {
     }
 
     private func zoneTitle(_ zone: Int?) -> String {
-        guard let zone else { return ble.isLive ? "WAITING FOR HEART RATE" : "STRAP NOT CONNECTED" }
+        guard ble.isLive else { return ble.strapName == nil ? "STRAP NOT CONNECTED" : "RECONNECTING" }
+        guard let zone else { return "WAITING FOR HEART RATE" }
         return zone == 0 ? "REST" : "ZONE \(zone)"
     }
 

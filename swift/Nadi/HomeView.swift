@@ -36,7 +36,9 @@ struct HomeView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.secondary)
             }
-            Spacer()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            Spacer(minLength: 8)
             NavigationLink(value: Route.strap) { LiveStatusPill() }
         }
     }
@@ -102,7 +104,7 @@ struct LiveStatusPill: View {
     @EnvironmentObject private var ble: BLEManager
 
     var body: some View {
-        StatusPill(status: ble.status)
+        StatusPill(status: ble.status, stale: ble.staleReading)
     }
 }
 

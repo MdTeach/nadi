@@ -12,6 +12,14 @@ struct DiscoveredStrap: Identifiable {
     var id: UUID { peripheral.identifier }
 }
 
+/// The newest reading Nadi has from the strap, kept across drops and launches.
+struct LastReading: Codable, Equatable {
+    var strapName: String
+    var bpm: Int?
+    var battery: Int?
+    var at: Date
+}
+
 struct HRPoint: Identifiable {
     let at: Date
     let bpm: Int
@@ -36,6 +44,8 @@ final class BLEManager: NSObject, ObservableObject {
 
     private static let chartWindow: TimeInterval = 300
     private static let rememberedStrapKey = "rememberedStrap"
+    private static let lastReadingKey = "lastReading"
+    private static let lastReadingSaveInterval: TimeInterval = 15
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var straps: [DiscoveredStrap] = []
@@ -47,15 +57,24 @@ final class BLEManager: NSObject, ObservableObject {
     @Published private(set) var lastPacketHex: String?
     @Published private(set) var capturedPackets = 0
     @Published private(set) var captureURL: URL?
+    /// Survives a dropped connection and a relaunch, so the app has something to show while it reconnects.
+    @Published private(set) var lastReading: LastReading?
+    /// Why the strap last dropped, and how many times it has since launch.
+    @Published private(set) var lastDrop: String?
+    @Published private(set) var dropCount = 0
 
     private var central: CBCentralManager!
     private var mock: MockFeed?
     private var peripheral: CBPeripheral?
     private var session = LiveSession()
     private let capture = CaptureStore()
+    private var lastReadingSavedAt = Date.distantPast
 
     override init() {
         super.init()
+        if let data = UserDefaults.standard.data(forKey: Self.lastReadingKey) {
+            lastReading = try? JSONDecoder().decode(LastReading.self, from: data)
+        }
         if let configuration = MockFeed.requestedConfiguration() {
             mock = MockFeed(configuration: configuration) { [weak self] characteristic, data, at in
                 self?.receive(characteristic: CBUUID(string: characteristic), data: data, at: at)
@@ -91,6 +110,8 @@ final class BLEManager: NSObject, ObservableObject {
             return
         }
         UserDefaults.standard.removeObject(forKey: Self.rememberedStrapKey)
+        UserDefaults.standard.removeObject(forKey: Self.lastReadingKey)
+        lastReading = nil
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         if case .connecting = phase {
             resetReadings()
@@ -120,6 +141,30 @@ final class BLEManager: NSObject, ObservableObject {
         default:
             break
         }
+        remember(at: now)
+    }
+
+    private func remember(at now: Date) {
+        guard case .connected(let name) = phase, mock == nil else { return }
+        let reading = LastReading(strapName: name, bpm: bpm, battery: battery, at: now)
+        lastReading = reading
+        guard now.timeIntervalSince(lastReadingSavedAt) >= Self.lastReadingSaveInterval else { return }
+        lastReadingSavedAt = now
+        if let data = try? JSONEncoder().encode(reading) {
+            UserDefaults.standard.set(data, forKey: Self.lastReadingKey)
+        }
+    }
+
+    /// Ends a connection that dropped by itself, keeping the readings on screen for the reconnect.
+    private func connectionLost(_ error: Error?) {
+        dropCount += 1
+        let time = Date().formatted(date: .omitted, time: .standard)
+        lastDrop = "\(time): \(error?.localizedDescription ?? "the strap closed the connection")"
+        peripheral = nil
+        hrv = nil
+        session = LiveSession()
+        capture.end()
+        UIApplication.shared.isIdleTimerDisabled = false
     }
 
     private func connect(_ peripheral: CBPeripheral, name: String) {
@@ -218,13 +263,25 @@ extension BLEManager: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        resetReadings()
-        if !reconnectToRememberedStrap() { phase = .idle }
+        strapWentAway(error)
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        resetReadings()
-        if !reconnectToRememberedStrap() { phase = .idle }
+        strapWentAway(error)
+    }
+
+    private func strapWentAway(_ error: Error?) {
+        // A remembered strap is reconnected to, so its readings stay; a forgotten one is cleared.
+        if UserDefaults.standard.string(forKey: Self.rememberedStrapKey) == nil {
+            resetReadings()
+            phase = .idle
+            return
+        }
+        connectionLost(error)
+        if !reconnectToRememberedStrap() {
+            resetReadings()
+            phase = .idle
+        }
     }
 }
 

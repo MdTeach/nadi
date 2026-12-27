@@ -35,12 +35,16 @@ struct StrapView: View {
         case .idle, .scanning:
             StrapListView()
         case .connecting(let name):
-            VStack(spacing: 20) {
-                ProgressView("Connecting to \(name)…")
-                Button("Forget this strap", action: ble.disconnect)
+            if ble.lastReading == nil && ble.history.isEmpty {
+                VStack(spacing: 20) {
+                    ProgressView("Connecting to \(name)…")
+                    Button("Forget this strap", action: ble.disconnect)
+                }
+            } else {
+                LiveView(strapName: name, status: "Reconnecting… showing the last readings")
             }
         case .connected(let name):
-            LiveView(strapName: name)
+            LiveView(strapName: name, status: "Connected · live")
         }
     }
 }
@@ -95,24 +99,30 @@ struct LiveReadings {
     var lastPacketHex: String?
     var capturedPackets: Int
     var captureURL: URL?
+    var status = "Connected · live"
+    /// Why and when the strap last dropped, for telling a weak link from a refused pairing.
+    var dropNote: String?
 }
 
 private struct LiveView: View {
     @EnvironmentObject private var ble: BLEManager
     let strapName: String
+    let status: String
 
     var body: some View {
         LiveScreen(
             readings: LiveReadings(
                 strapName: strapName,
-                bpm: ble.bpm,
+                bpm: ble.bpm ?? ble.lastReading?.bpm,
                 history: ble.history,
                 hrv: ble.hrv,
-                battery: ble.battery,
+                battery: ble.battery ?? ble.lastReading?.battery,
                 lastPacket: ble.lastPacket,
                 lastPacketHex: ble.lastPacketHex,
                 capturedPackets: ble.capturedPackets,
-                captureURL: ble.captureURL
+                captureURL: ble.captureURL,
+                status: status,
+                dropNote: ble.lastDrop.map { "Dropped \(ble.dropCount) time\(ble.dropCount == 1 ? "" : "s") since launch. Last: \($0)" }
             ),
             disconnect: ble.disconnect
         )
@@ -130,6 +140,9 @@ struct LiveScreen: View {
                 chartCard
                 tiles
                 hrvNote
+                if let dropNote = readings.dropNote {
+                    Text(dropNote).font(.footnote).foregroundStyle(Theme.lowBattery)
+                }
                 PacketInspector(readings: readings)
             }
             .padding(.horizontal, 20)
@@ -143,10 +156,10 @@ struct LiveScreen: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(readings.strapName).font(.headline)
-                Text("Connected · live").font(.footnote).foregroundStyle(Theme.muted)
+                Text(readings.status).font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer()
-            Button("Disconnect", action: disconnect)
+            Button("Forget", action: disconnect)
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 44)

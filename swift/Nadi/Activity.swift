@@ -95,7 +95,7 @@ final class ActivityStore: ObservableObject {
 
 /// Records the activity in progress from the strap's smoothed heart rate.
 final class ActivityRecorder: ObservableObject {
-    struct Recording {
+    struct Recording: Codable {
         let kind: ActivityKind
         let startedAt: Date
         var samples: [Activity.Sample] = []
@@ -110,9 +110,21 @@ final class ActivityRecorder: ObservableObject {
         }
     }
 
+    private static let fileName = "recording.json"
+    private static let saveEverySamples = 10
+
+    /// Saved to disk as it grows, so an activity survives the app being closed.
     @Published private(set) var recording: Recording?
 
     private var feed: AnyCancellable?
+    private let fileURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        .appendingPathComponent(ActivityRecorder.fileName)
+
+    init() {
+        if let fileURL, let data = try? Data(contentsOf: fileURL) {
+            recording = try? JSONDecoder().decode(Recording.self, from: data)
+        }
+    }
 
     func attach(to ble: BLEManager) {
         feed = ble.$history
@@ -123,6 +135,7 @@ final class ActivityRecorder: ObservableObject {
 
     func start(_ kind: ActivityKind) {
         recording = Recording(kind: kind, startedAt: Date())
+        save()
     }
 
     func togglePause() {
@@ -134,12 +147,13 @@ final class ActivityRecorder: ObservableObject {
             current.pausedAt = Date()
         }
         recording = current
+        save()
     }
 
     /// Ends the recording and returns it as a finished activity.
     func finish() -> Activity? {
         guard let current = recording else { return nil }
-        recording = nil
+        discard()
         let now = Date()
         return Activity(
             id: UUID(),
@@ -153,11 +167,20 @@ final class ActivityRecorder: ObservableObject {
 
     func discard() {
         recording = nil
+        if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+    }
+
+    private func save() {
+        guard let fileURL, let recording, let data = try? JSONEncoder().encode(recording) else { return }
+        try? FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: .atomic)
     }
 
     private func record(bpm: Int) {
         guard var current = recording, !current.isPaused else { return }
         current.samples.append(Activity.Sample(t: current.elapsed(), bpm: bpm))
         recording = current
+        if current.samples.count % Self.saveEverySamples == 0 { save() }
     }
 }
