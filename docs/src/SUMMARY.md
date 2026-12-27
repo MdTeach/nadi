@@ -22,6 +22,7 @@
 - [Bluetooth services](protocol/bluetooth.md)
 - [Heart Rate Measurement packet](protocol/heart-rate-measurement.md)
 - [Raw capture](protocol/capture.md)
+- [Mock strap](protocol/mock-strap.md)
 - [WHOOP 4.0 custom channel](protocol/whoop4-custom-channel.md)
 - [History download](protocol/history.md)
 

@@ -4,6 +4,7 @@ pub mod capture;
 mod heart_rate;
 mod hrv;
 mod live;
+pub mod mock;
 mod smoother;
 
 pub use heart_rate::{HeartRateMeasurement, SensorContact, parse_heart_rate_measurement};

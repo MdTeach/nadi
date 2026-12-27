@@ -69,6 +69,8 @@ To sign with your own team, copy `swift/Config/Signing.xcconfig.example` to `swi
 ```sh
 just test        # Rust unit tests
 just swift-test  # Swift tests across the UniFFI bridge
+just feed whoop4 # print live readings for a mock strap, no hardware
+just sim rest    # run the app in the iOS Simulator on a mock strap
 ```
 
 ## Brand

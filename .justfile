@@ -30,3 +30,11 @@ docs:
 # Build the docs book into docs/book
 docs-build:
   mdbook build docs
+
+# Print what the live screen would show for a mock strap: rest, workout, whoop4 or a capture file
+feed source="rest" secs="120":
+  cargo run -q -p nadi --example feed -- {{source}} {{secs}}
+
+# Run the app in the iOS Simulator on a mock strap: rest, workout, whoop4 or a capture file
+sim source="rest":
+  ./scripts/run-sim.sh {{source}}

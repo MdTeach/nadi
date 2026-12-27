@@ -49,16 +49,25 @@ final class BLEManager: NSObject, ObservableObject {
     @Published private(set) var captureURL: URL?
 
     private var central: CBCentralManager!
+    private var mock: MockFeed?
     private var peripheral: CBPeripheral?
     private var session = LiveSession()
     private let capture = CaptureStore()
 
     override init() {
         super.init()
-        central = CBCentralManager(delegate: self, queue: .main)
+        if let configuration = MockFeed.requestedConfiguration() {
+            mock = MockFeed(configuration: configuration) { [weak self] characteristic, data, at in
+                self?.receive(characteristic: CBUUID(string: characteristic), data: data, at: at)
+            }
+            startMock()
+        } else {
+            central = CBCentralManager(delegate: self, queue: .main)
+        }
     }
 
     func scan() {
+        if mock != nil { return startMock() }
         guard central.state == .poweredOn else { return }
         straps = []
         // A strap the system already holds a connection to does not advertise, so list those first.
@@ -75,11 +84,41 @@ final class BLEManager: NSObject, ObservableObject {
 
     /// Disconnects and forgets the strap, so Nadi stops reconnecting to it.
     func disconnect() {
+        if let mock {
+            mock.stop()
+            resetReadings()
+            phase = .idle
+            return
+        }
         UserDefaults.standard.removeObject(forKey: Self.rememberedStrapKey)
         if let peripheral { central.cancelPeripheralConnection(peripheral) }
         if case .connecting = phase {
             resetReadings()
             phase = .idle
+        }
+    }
+
+    private func startMock() {
+        guard let mock else { return }
+        resetReadings()
+        phase = .connected(mock.strapName)
+        mock.start()
+    }
+
+    private func receive(characteristic: CBUUID, data: Data, at now: Date) {
+        if mock == nil {
+            capture.record(characteristic: characteristic.uuidString, data: data, at: now)
+            capturedPackets = capture.packetCount
+        } else {
+            capturedPackets += 1
+        }
+        switch characteristic {
+        case Self.heartRateMeasurement:
+            ingest(data, at: now)
+        case Self.batteryLevel:
+            battery = data.first.map(Int.init)
+        default:
+            break
         }
     }
 
@@ -212,16 +251,6 @@ extension BLEManager: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard let data = characteristic.value else { return }
-        let now = Date()
-        capture.record(characteristic: characteristic.uuid.uuidString, data: data, at: now)
-        capturedPackets = capture.packetCount
-        switch characteristic.uuid {
-        case Self.heartRateMeasurement:
-            ingest(data, at: now)
-        case Self.batteryLevel:
-            battery = data.first.map(Int.init)
-        default:
-            break
-        }
+        receive(characteristic: characteristic.uuid, data: data, at: Date())
     }
 }
