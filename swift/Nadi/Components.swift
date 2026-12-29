@@ -6,12 +6,45 @@ import SwiftUI
 enum StrapStatus: Equatable {
     static let lowBatteryPercent = 20
 
-    case live(bpm: Int?, battery: Int?)
+    case live(bpm: Int?, battery: Int?, charging: Bool)
     case connecting
     case disconnected
 }
 
+/// How current the heart-rate data on screen is.
+enum Freshness: Equatable {
+    /// The strap sends about one packet a second; this many missed in a row counts as lagging.
+    static let liveWithin: TimeInterval = 5
+
+    case upToDate
+    /// Connected, but nothing has arrived since this time.
+    case lagging(since: Date)
+    /// Connected, and no packet has arrived yet.
+    case waiting
+    case away(lastDataAt: Date?)
+
+    /// "12 s ago", "3 min ago", then a clock time.
+    static func age(of date: Date, at now: Date) -> String {
+        let seconds = Int(now.timeIntervalSince(date))
+        switch seconds {
+        case ..<5: return "just now"
+        case ..<60: return "\(seconds) s ago"
+        case ..<3600: return "\(seconds / 60) min ago"
+        default:
+            return Calendar.current.isDate(date, inSameDayAs: now)
+                ? date.formatted(date: .omitted, time: .shortened)
+                : date.formatted(date: .abbreviated, time: .shortened)
+        }
+    }
+}
+
 extension BLEManager {
+    func freshness(at now: Date) -> Freshness {
+        guard isLive else { return .away(lastDataAt: heartRateAt ?? lastReading?.at) }
+        guard let heartRateAt else { return .waiting }
+        return now.timeIntervalSince(heartRateAt) < Freshness.liveWithin ? .upToDate : .lagging(since: heartRateAt)
+    }
+
     /// The strap being connected to or already connected.
     var strapName: String? {
         switch phase {
@@ -32,7 +65,7 @@ extension BLEManager {
 
     var status: StrapStatus {
         switch phase {
-        case .connected: .live(bpm: bpm, battery: battery)
+        case .connected: .live(bpm: bpm, battery: battery, charging: charging == true)
         case .connecting, .scanning: .connecting
         case .idle, .unavailable: .disconnected
         }
@@ -43,26 +76,37 @@ struct StatusPill: View {
     let status: StrapStatus
     /// Shown dimmed while the strap is away, so the pill is never blank.
     var stale: LastReading?
+    /// Set while the strap is connected but has stopped sending: how old the reading is.
+    var laggingBy: String?
 
     var body: some View {
         HStack(spacing: 7) {
             switch status {
-            case .live(let bpm, let battery):
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.waterOnInk)
-                    .symbolEffect(.pulse, options: .repeating)
+            case .live(let bpm, let battery, let charging):
+                if laggingBy == nil {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.waterOnInk)
+                        .symbolEffect(.pulse, options: .repeating)
+                } else {
+                    Image(systemName: "clock").font(.system(size: 11)).foregroundStyle(Theme.lowBattery)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(bpm.map(String.init) ?? "--").contentTransition(.numericText())
                     Text("bpm").fontWeight(.medium).foregroundStyle(Theme.secondary)
+                    if let laggingBy {
+                        Text("· \(laggingBy)").fontWeight(.medium).foregroundStyle(Theme.lowBattery)
+                    }
                 }
+                .opacity(laggingBy == nil ? 1 : 0.7)
                 if let battery {
-                    let low = battery <= StrapStatus.lowBatteryPercent
+                    let low = battery <= StrapStatus.lowBatteryPercent && !charging
                     Rectangle().fill(Theme.paper.opacity(0.18)).frame(width: 1, height: 14)
-                    Image(systemName: batterySymbol(battery))
+                    Image(systemName: charging ? "battery.100percent.bolt" : batterySymbol(battery))
                         .font(.system(size: 13))
-                        .foregroundStyle(low ? Theme.lowBattery : Theme.paper)
+                        .foregroundStyle(charging ? Theme.good : low ? Theme.lowBattery : Theme.paper)
                     Text(low ? "\(battery)% · Low" : "\(battery)%")
+                        .accessibilityLabel(charging ? "\(battery)%, charging" : "\(battery)%")
                 }
             case .connecting:
                 ProgressView().controlSize(.mini).tint(Theme.paper)

@@ -18,6 +18,8 @@ struct LastReading: Codable, Equatable {
     var bpm: Int?
     var battery: Int?
     var at: Date
+    /// When the strap last reported `battery`. It reports far less often than heart rate.
+    var batteryAt: Date?
 }
 
 struct HRPoint: Identifiable {
@@ -41,18 +43,26 @@ final class BLEManager: NSObject, ObservableObject {
     static let batteryService = CBUUID(string: "180F")
     static let batteryLevel = CBUUID(string: "2A19")
     static let whoop4Service = CBUUID(string: "61080001-8D6D-82B8-614A-1C8CB0F8DCC6")
+    static let whoop4Events = CBUUID(string: "61080004-8D6D-82B8-614A-1C8CB0F8DCC6")
 
     private static let chartWindow: TimeInterval = 300
     private static let rememberedStrapKey = "rememberedStrap"
     private static let lastReadingKey = "lastReading"
     private static let lastReadingSaveInterval: TimeInterval = 15
     private static let rssiInterval: TimeInterval = 5
+    /// The strap rarely announces a new battery level by itself, so Nadi asks.
+    private static let batteryReadInterval: TimeInterval = 60
 
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var straps: [DiscoveredStrap] = []
     @Published private(set) var bpm: Int?
     @Published private(set) var hrv: HrvResult?
     @Published private(set) var battery: Int?
+    /// When the latest heart-rate packet and the latest battery level arrived.
+    @Published private(set) var heartRateAt: Date?
+    @Published private(set) var batteryAt: Date?
+    /// Nil until the strap says, which it does on its own every few minutes.
+    @Published private(set) var charging: Bool?
     @Published private(set) var history: [HRPoint] = []
     @Published private(set) var lastPacket: HeartRateMeasurement?
     @Published private(set) var lastPacketHex: String?
@@ -73,6 +83,8 @@ final class BLEManager: NSObject, ObservableObject {
     private let capture = CaptureStore()
     private var lastReadingSavedAt = Date.distantPast
     private var rssiReadAt = Date.distantPast
+    private var batteryCharacteristic: CBCharacteristic?
+    private var batteryReadAt = Date.distantPast
 
     /// The identifier iOS gives the remembered strap. It is specific to this phone.
     var strapID: UUID? {
@@ -144,22 +156,47 @@ final class BLEManager: NSObject, ObservableObject {
         }
         switch characteristic {
         case Self.heartRateMeasurement:
+            heartRateAt = now
             ingest(data, at: now)
         case Self.batteryLevel:
             battery = data.first.map(Int.init)
+            batteryAt = now
+            batteryReadAt = now
+        case Self.whoop4Events:
+            apply(parseBatteryEvent(data: data), at: now)
         default:
             break
         }
         remember(at: now)
-        if let peripheral, now.timeIntervalSince(rssiReadAt) >= Self.rssiInterval {
+        guard let peripheral else { return }
+        if now.timeIntervalSince(rssiReadAt) >= Self.rssiInterval {
             rssiReadAt = now
             peripheral.readRSSI()
+        }
+        if let batteryCharacteristic, now.timeIntervalSince(batteryReadAt) >= Self.batteryReadInterval {
+            batteryReadAt = now
+            peripheral.readValue(for: batteryCharacteristic)
+        }
+    }
+
+    private func apply(_ event: BatteryEvent?, at now: Date) {
+        switch event {
+        case .level(let percent, _, let isCharging):
+            battery = Int(percent.rounded())
+            batteryAt = now
+            charging = isCharging
+        case .chargingStarted:
+            charging = true
+        case .chargingStopped:
+            charging = false
+        case nil:
+            break
         }
     }
 
     private func remember(at now: Date) {
         guard case .connected(let name) = phase, mock == nil else { return }
-        let reading = LastReading(strapName: name, bpm: bpm, battery: battery, at: now)
+        let reading = LastReading(strapName: name, bpm: bpm, battery: battery, at: now, batteryAt: batteryAt)
         lastReading = reading
         guard now.timeIntervalSince(lastReadingSavedAt) >= Self.lastReadingSaveInterval else { return }
         lastReadingSavedAt = now
@@ -174,6 +211,8 @@ final class BLEManager: NSObject, ObservableObject {
         let time = Date().formatted(date: .omitted, time: .standard)
         lastDrop = "\(time): \(error?.localizedDescription ?? "the strap closed the connection")"
         peripheral = nil
+        batteryCharacteristic = nil
+        charging = nil
         hrv = nil
         rssi = nil
         session = LiveSession()
@@ -211,10 +250,14 @@ final class BLEManager: NSObject, ObservableObject {
 
     private func resetReadings() {
         peripheral = nil
+        batteryCharacteristic = nil
         bpm = nil
         rssi = nil
         hrv = nil
         battery = nil
+        heartRateAt = nil
+        batteryAt = nil
+        charging = nil
         history = []
         lastPacket = nil
         lastPacketHex = nil
@@ -274,7 +317,7 @@ extension BLEManager: CBCentralManagerDelegate {
         capture.begin()
         UIApplication.shared.isIdleTimerDisabled = true
         captureURL = capture.fileURL
-        peripheral.discoverServices([Self.heartRateService, Self.batteryService])
+        peripheral.discoverServices([Self.heartRateService, Self.batteryService, Self.whoop4Service])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
@@ -303,7 +346,9 @@ extension BLEManager: CBCentralManagerDelegate {
 extension BLEManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         for service in peripheral.services ?? [] {
-            peripheral.discoverCharacteristics([Self.heartRateMeasurement, Self.batteryLevel], for: service)
+            // Every characteristic of the WHOOP service, since Nadi only listens to them and records what arrives.
+            let wanted = service.uuid == Self.whoop4Service ? nil : [Self.heartRateMeasurement, Self.batteryLevel]
+            peripheral.discoverCharacteristics(wanted, for: service)
         }
     }
 
@@ -313,10 +358,13 @@ extension BLEManager: CBPeripheralDelegate {
             case Self.heartRateMeasurement:
                 peripheral.setNotifyValue(true, for: characteristic)
             case Self.batteryLevel:
+                batteryCharacteristic = characteristic
                 peripheral.readValue(for: characteristic)
                 peripheral.setNotifyValue(true, for: characteristic)
             default:
-                break
+                if service.uuid == Self.whoop4Service, characteristic.properties.contains(.notify) {
+                    peripheral.setNotifyValue(true, for: characteristic)
+                }
             }
         }
     }

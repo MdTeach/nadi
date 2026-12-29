@@ -64,7 +64,8 @@ struct ProfileView: View {
 
     private var strapStatus: String {
         switch ble.status {
-        case .live(_, let battery): battery.map { "Live · \($0)%" } ?? "Live"
+        case .live(_, let battery, let charging):
+            (battery.map { "Live · \($0)%" } ?? "Live") + (charging ? " · Charging" : "")
         case .connecting: "Connecting…"
         case .disconnected: "Not connected"
         }

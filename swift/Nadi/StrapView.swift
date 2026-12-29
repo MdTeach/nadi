@@ -96,6 +96,8 @@ struct LiveReadings {
     var history: [HRPoint]
     var hrv: HrvResult?
     var battery: Int?
+    var batteryAt: Date?
+    var charging = false
     var lastPacket: HeartRateMeasurement?
     var lastPacketHex: String?
     var capturedPackets: Int
@@ -122,12 +124,14 @@ private struct LiveView: View {
                 history: ble.history,
                 hrv: ble.hrv,
                 battery: ble.battery ?? ble.lastReading?.battery,
+                batteryAt: ble.batteryAt ?? ble.lastReading?.batteryAt,
+                charging: ble.charging == true,
                 lastPacket: ble.lastPacket,
                 lastPacketHex: ble.lastPacketHex,
                 capturedPackets: ble.capturedPackets,
                 captureURL: ble.captureURL,
                 isLive: isLive,
-                lastDataAt: ble.history.last?.at ?? ble.lastReading?.at,
+                lastDataAt: ble.heartRateAt ?? ble.lastReading?.at,
                 rssi: ble.rssi,
                 strapID: ble.strapID,
                 dropCount: ble.dropCount,
@@ -180,8 +184,6 @@ private struct Grade {
 }
 
 struct LiveScreen: View {
-    private static let freshSeconds: TimeInterval = 5
-
     let readings: LiveReadings
     let disconnect: () -> Void
 
@@ -222,11 +224,14 @@ struct LiveScreen: View {
                 StrapArt(live: readings.isLive)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(readings.strapName).font(.system(size: 22, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                    HStack(spacing: 7) {
-                        Circle().fill(readings.isLive ? Theme.good : Theme.muted).frame(width: 8, height: 8)
-                        Text(readings.isLive ? "Connected" : "Reconnecting…")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(readings.isLive ? Theme.good : Theme.secondary)
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let sync = Sync(readings: readings, now: context.date)
+                        HStack(spacing: 7) {
+                            Circle().fill(sync.colour).frame(width: 8, height: 8)
+                            Text(sync.headline)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(readings.isLive ? sync.colour : Theme.secondary)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -234,6 +239,12 @@ struct LiveScreen: View {
             VStack(spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Battery").font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                    if readings.charging {
+                        Label("Charging", systemImage: "bolt.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.good)
+                            .padding(.leading, 4)
+                    }
                     Spacer()
                     Text(readings.battery.map(String.init) ?? "--").font(Theme.rounded(24))
                     Text("%").font(.system(size: 14)).foregroundStyle(Theme.secondary).padding(.leading, -5)
@@ -242,11 +253,19 @@ struct LiveScreen: View {
                     let low = (readings.battery ?? 100) <= StrapStatus.lowBatteryPercent
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.paper.opacity(0.10))
-                        Capsule().fill(low ? Theme.lowBattery : Theme.paper)
+                        Capsule().fill(readings.charging ? Theme.good : low ? Theme.lowBattery : Theme.paper)
                             .frame(width: geometry.size.width * Double(readings.battery ?? 0) / 100)
                     }
                 }
                 .frame(height: 8)
+                if let batteryAt = readings.batteryAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text("Reported by the strap \(Freshness.age(of: batteryAt, at: context.date))")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             }
             .accessibilityElement(children: .combine)
         }
@@ -256,7 +275,10 @@ struct LiveScreen: View {
 
     private var health: some View {
         VStack(spacing: 0) {
-            InfoRow(label: "Last data", value: lastData)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let sync = Sync(readings: readings, now: context.date)
+                InfoRow(label: "Sync", grade: sync.grade, placeholder: sync.detail)
+            }
             InfoRow(label: "Heart signal", grade: readings.hrv.flatMap(Grade.heartSignal), placeholder: "Measuring…")
             InfoRow(
                 label: "Bluetooth", grade: readings.rssi.map(Grade.bluetooth),
@@ -332,12 +354,40 @@ struct LiveScreen: View {
         Rectangle().fill(Theme.divider).frame(height: 1)
     }
 
-    private var lastData: String {
-        guard let at = readings.lastDataAt else { return "None yet" }
-        if readings.isLive, Date().timeIntervalSince(at) < Self.freshSeconds { return "Just now" }
-        return Calendar.current.isDateInToday(at)
-            ? at.formatted(date: .omitted, time: .shortened)
-            : at.formatted(date: .abbreviated, time: .shortened)
+}
+
+/// Whether the strap's data is current, in the words the strap screen uses.
+private struct Sync {
+    let headline: String
+    let colour: Color
+    /// Nil while there is nothing to grade: the strap is away or has sent nothing yet.
+    let grade: Grade?
+    let detail: String
+
+    init(readings: LiveReadings, now: Date) {
+        let last = readings.lastDataAt.map { "last data \(Freshness.age(of: $0, at: now))" } ?? "no data yet"
+        detail = last.prefix(1).uppercased() + last.dropFirst()
+        guard readings.isLive else {
+            headline = "Reconnecting…"
+            colour = Theme.muted
+            grade = nil
+            return
+        }
+        guard let at = readings.lastDataAt else {
+            headline = "Connected · waiting for data"
+            colour = Theme.muted
+            grade = nil
+            return
+        }
+        if now.timeIntervalSince(at) < Freshness.liveWithin {
+            headline = "Connected · up to date"
+            colour = Theme.good
+            grade = Grade(level: .good, word: "Up to date", detail: "live")
+        } else {
+            headline = "Connected · lagging"
+            colour = Grade.Level.fair.colour
+            grade = Grade(level: .fair, word: "Lagging", detail: last)
+        }
     }
 }
 

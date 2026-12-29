@@ -104,7 +104,14 @@ struct LiveStatusPill: View {
     @EnvironmentObject private var ble: BLEManager
 
     var body: some View {
-        StatusPill(status: ble.status, stale: ble.staleReading)
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            StatusPill(status: ble.status, stale: ble.staleReading, laggingBy: laggingBy(at: context.date))
+        }
+    }
+
+    private func laggingBy(at now: Date) -> String? {
+        guard case .lagging(let since) = ble.freshness(at: now) else { return nil }
+        return Freshness.age(of: since, at: now)
     }
 }
 

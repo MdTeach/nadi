@@ -3,16 +3,25 @@ import Foundation
 import NadiSDK
 
 enum ActivityKind: String, Codable, CaseIterable, Identifiable {
-    case running, walking, bodybuilding
+    case running, walking, bodybuilding, tableTennis
 
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+
+    var title: String {
+        switch self {
+        case .running: "Running"
+        case .walking: "Walking"
+        case .bodybuilding: "Bodybuilding"
+        case .tableTennis: "Table tennis"
+        }
+    }
 
     var symbol: String {
         switch self {
         case .running: "figure.run"
         case .walking: "figure.walk"
         case .bodybuilding: "dumbbell.fill"
+        case .tableTennis: "figure.table.tennis"
         }
     }
 }

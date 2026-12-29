@@ -16,10 +16,12 @@ extension LiveReadings {
             history: history,
             hrv: HrvResult(rmssd: 42, sdnn: 51, meanNn: 833, beatsUsed: 31, beatsSeen: 61),
             battery: 85,
+            batteryAt: now.addingTimeInterval(-140),
             lastPacket: parseHeartRateMeasurement(data: Data([0x10, 0x48, 0x45, 0x03])),
             lastPacketHex: "10 48 45 03",
             capturedPackets: 91,
-            captureURL: nil
+            captureURL: nil,
+            lastDataAt: now
         )
     }
 
