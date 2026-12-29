@@ -24,6 +24,7 @@
 - [Raw capture](protocol/capture.md)
 - [Mock strap](protocol/mock-strap.md)
 - [WHOOP 4.0 custom channel](protocol/whoop4-custom-channel.md)
+- [WHOOP 4.0 battery report](protocol/whoop4-battery-report.md)
 - [History download](protocol/history.md)
 
 # Metrics
