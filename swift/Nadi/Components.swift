@@ -23,6 +23,12 @@ enum Freshness: Equatable {
     case waiting
     case away(lastDataAt: Date?)
 
+    init(isLive: Bool, lastDataAt: Date?, now: Date) {
+        guard isLive else { self = .away(lastDataAt: lastDataAt); return }
+        guard let lastDataAt else { self = .waiting; return }
+        self = now.timeIntervalSince(lastDataAt) < Self.liveWithin ? .upToDate : .lagging(since: lastDataAt)
+    }
+
     /// "12 s ago", "3 min ago", then a clock time.
     static func age(of date: Date, at now: Date) -> String {
         let seconds = Int(now.timeIntervalSince(date))
@@ -40,9 +46,7 @@ enum Freshness: Equatable {
 
 extension BLEManager {
     func freshness(at now: Date) -> Freshness {
-        guard isLive else { return .away(lastDataAt: heartRateAt ?? lastReading?.at) }
-        guard let heartRateAt else { return .waiting }
-        return now.timeIntervalSince(heartRateAt) < Freshness.liveWithin ? .upToDate : .lagging(since: heartRateAt)
+        Freshness(isLive: isLive, lastDataAt: heartRateAt ?? lastReading?.at, now: now)
     }
 
     /// The strap being connected to or already connected.

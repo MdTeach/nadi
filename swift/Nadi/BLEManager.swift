@@ -182,7 +182,8 @@ final class BLEManager: NSObject, ObservableObject {
     private func apply(_ event: BatteryEvent?, at now: Date) {
         switch event {
         case .level(let percent, _, let isCharging):
-            battery = Int(percent.rounded())
+            // Rounded down, as the strap does for its standard battery level.
+            battery = Int(percent)
             batteryAt = now
             charging = isCharging
         case .chargingStarted:

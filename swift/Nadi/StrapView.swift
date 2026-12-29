@@ -367,23 +367,20 @@ private struct Sync {
     init(readings: LiveReadings, now: Date) {
         let last = readings.lastDataAt.map { "last data \(Freshness.age(of: $0, at: now))" } ?? "no data yet"
         detail = last.prefix(1).uppercased() + last.dropFirst()
-        guard readings.isLive else {
+        switch Freshness(isLive: readings.isLive, lastDataAt: readings.lastDataAt, now: now) {
+        case .away:
             headline = "Reconnecting…"
             colour = Theme.muted
             grade = nil
-            return
-        }
-        guard let at = readings.lastDataAt else {
+        case .waiting:
             headline = "Connected · waiting for data"
             colour = Theme.muted
             grade = nil
-            return
-        }
-        if now.timeIntervalSince(at) < Freshness.liveWithin {
+        case .upToDate:
             headline = "Connected · up to date"
             colour = Theme.good
             grade = Grade(level: .good, word: "Up to date", detail: "live")
-        } else {
+        case .lagging:
             headline = "Connected · lagging"
             colour = Grade.Level.fair.colour
             grade = Grade(level: .fair, word: "Lagging", detail: last)
