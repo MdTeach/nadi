@@ -86,6 +86,8 @@ final class BLEManager: NSObject, ObservableObject {
     private var batteryCharacteristic: CBCharacteristic?
     private var batteryReadAt = Date.distantPast
 
+    var isMock: Bool { mock != nil }
+
     /// The identifier iOS gives the remembered strap. It is specific to this phone.
     var strapID: UUID? {
         peripheral?.identifier ?? UserDefaults.standard.string(forKey: Self.rememberedStrapKey).flatMap(UUID.init)

@@ -252,8 +252,8 @@ struct HeartChart: View {
     private static let timeTickCount = 4
 
     let samples: [Activity.Sample]
-    /// The activity's start; when set, the chart labels clock time and bpm.
-    var start: Date?
+    /// Labels recorded time and bpm along the edges.
+    var showsAxes = false
 
     var body: some View {
         let points = thinned
@@ -283,8 +283,9 @@ struct HeartChart: View {
             AxisMarks(values: timeTicks(from: first, to: last)) { value in
                 AxisTick().foregroundStyle(Theme.paper.opacity(0.3))
                 AxisValueLabel(anchor: value.index == Self.timeTickCount - 1 ? .topTrailing : .topLeading) {
-                    if let start, let seconds = value.as(Double.self) {
-                        Text(start.addingTimeInterval(seconds), format: .dateTime.hour().minute())
+                    if let seconds = value.as(Double.self) {
+                        let clock = Format.clock(seconds)
+                        Text("\(clock.hoursMinutes):\(clock.seconds)")
                     }
                 }
                 .font(.system(size: 10))
@@ -297,8 +298,8 @@ struct HeartChart: View {
                 AxisValueLabel().font(.system(size: 10)).foregroundStyle(Theme.secondary)
             }
         }
-        .chartXAxis(start == nil ? .hidden : .visible)
-        .chartYAxis(start == nil ? .hidden : .visible)
+        .chartXAxis(showsAxes ? .visible : .hidden)
+        .chartYAxis(showsAxes ? .visible : .hidden)
         .accessibilityLabel("Heart rate over the activity")
     }
 
@@ -323,6 +324,14 @@ enum Format {
     static func minutes(_ duration: TimeInterval) -> String {
         let total = Int((duration / 60).rounded())
         return total < 60 ? "\(total) min" : "\(total / 60) h \(total % 60) min"
+    }
+
+    /// "40 s", "3 min 20 s", or as `minutes` from an hour up.
+    static func span(_ duration: TimeInterval) -> String {
+        let total = Int(duration.rounded())
+        if total < 60 { return "\(total) s" }
+        if total >= 3600 { return minutes(duration) }
+        return total % 60 == 0 ? "\(total / 60) min" : "\(total / 60) min \(total % 60) s"
     }
 
     /// Hours, minutes and seconds as "0:54:00".

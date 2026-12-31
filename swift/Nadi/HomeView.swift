@@ -2,7 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var activities: ActivityStore
-    let maxHeartRate: Int
+    let range: HeartRateRange
 
     @State private var selected = Calendar.current.startOfDay(for: Date())
 
@@ -61,7 +61,7 @@ struct HomeView: View {
             }
             ForEach(dayActivities) { activity in
                 NavigationLink(value: Route.activity(activity.id)) {
-                    ActivityCard(activity: activity, maxHeartRate: maxHeartRate)
+                    ActivityCard(activity: activity, range: range)
                 }
                 .buttonStyle(.plain)
             }
@@ -117,10 +117,10 @@ struct LiveStatusPill: View {
 
 private struct ActivityCard: View {
     let activity: Activity
-    let maxHeartRate: Int
+    let range: HeartRateRange
 
     var body: some View {
-        let summary = activity.summary(maxHeartRate: maxHeartRate)
+        let summary = range.summary(of: activity.samples)
         VStack(spacing: 14) {
             HStack(spacing: 12) {
                 ActivityIcon(kind: activity.kind)

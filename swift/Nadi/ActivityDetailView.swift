@@ -3,11 +3,12 @@ import SwiftUI
 /// One finished activity: its heart-rate chart and the time spent in each zone.
 struct ActivityDetailView: View {
     private static let zoneRanges = ["<50%", "50–60%", "60–70%", "70–80%", "80–90%", "90–100%"]
+    private static let notableSecs: TimeInterval = 10
 
     @EnvironmentObject private var activities: ActivityStore
     @Environment(\.dismiss) private var dismiss
     let id: UUID
-    let maxHeartRate: Int
+    let range: HeartRateRange
 
     @State private var confirmingDelete = false
 
@@ -23,12 +24,17 @@ struct ActivityDetailView: View {
     }
 
     private func content(_ activity: Activity) -> some View {
-        let summary = activity.summary(maxHeartRate: maxHeartRate)
+        let summary = range.summary(of: activity.samples)
         let total = summary.zoneSecs.reduce(0, +)
         return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                header(activity)
-                HeartChart(samples: activity.samples, start: activity.start).frame(height: 190)
+                VStack(alignment: .leading, spacing: 12) {
+                    header(activity)
+                    if let note = timeNote(activity, inZones: total) {
+                        Text(note).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    }
+                }
+                HeartChart(samples: activity.samples, showsAxes: true).frame(height: 190)
                 StatRow(items: [
                     ("Average", summary.averageBpm.map(Int.init)),
                     ("Peak", summary.peakBpm.map(Int.init)),
@@ -38,6 +44,8 @@ struct ActivityDetailView: View {
                     ForEach((0..<summary.zoneSecs.count).reversed(), id: \.self) { zone in
                         zoneRow(zone, secs: summary.zoneSecs[zone], total: total)
                     }
+                    Text(basis).font(.system(size: 12)).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Button("Delete activity", role: .destructive) { confirmingDelete = true }
                     .font(.system(size: 14, weight: .medium))
@@ -81,6 +89,24 @@ struct ActivityDetailView: View {
                 Text("\(clock.hoursMinutes):\(clock.seconds)").font(Theme.rounded(20, .semibold))
             }
         }
+    }
+
+    private var basis: String {
+        guard let resting = range.resting else {
+            return "Zones are shares of your max heart rate, \(range.max) bpm. They get more accurate once Nadi knows your resting heart rate."
+        }
+        return "Zones are shares of your heart rate reserve, from \(resting) bpm at rest to \(range.max) bpm max."
+    }
+
+    /// Explains why the duration is shorter than start to end, or the zones shorter than the duration.
+    private func timeNote(_ activity: Activity, inZones: Double) -> String? {
+        let missing = activity.duration - inZones
+        var parts: [String] = []
+        if activity.paused >= Self.notableSecs { parts.append("Paused for \(Format.span(activity.paused)).") }
+        if missing >= Self.notableSecs {
+            parts.append("No heart rate for \(Format.span(missing)), so the zones add up to less than the duration.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     private func zoneRow(_ zone: Int, secs: Double, total: Double) -> some View {

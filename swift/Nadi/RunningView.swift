@@ -7,7 +7,7 @@ struct RunningView: View {
 
     @EnvironmentObject private var recorder: ActivityRecorder
     @EnvironmentObject private var ble: BLEManager
-    let maxHeartRate: Int
+    let range: HeartRateRange
     let onFinish: (Activity) -> Void
 
     @State private var confirmingEnd = false
@@ -21,6 +21,9 @@ struct RunningView: View {
         }
         .foregroundStyle(Theme.paper)
         .preferredColorScheme(.dark)
+        // Turns the touchscreen off in a pocket, where a stray touch would pause the activity.
+        .onAppear { UIDevice.current.isProximityMonitoringEnabled = true }
+        .onDisappear { UIDevice.current.isProximityMonitoringEnabled = false }
         .confirmationDialog("End this activity?", isPresented: $confirmingEnd, titleVisibility: .visible) {
             Button("Save activity") {
                 if let activity = recorder.finish() { onFinish(activity) }
@@ -31,10 +34,7 @@ struct RunningView: View {
     }
 
     private func content(_ recording: ActivityRecorder.Recording) -> some View {
-        let summary = summarizeActivity(
-            samples: recording.samples.map { HrSample(atSecs: $0.t, bpm: UInt16(clamping: $0.bpm)) },
-            maxBpm: UInt16(clamping: maxHeartRate)
-        )
+        let summary = range.summary(of: recording.samples)
         return VStack(spacing: 0) {
             tag(recording)
             TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -82,7 +82,7 @@ struct RunningView: View {
     }
 
     private var ring: some View {
-        let zone = ble.bpm.map { Int(heartRateZone(bpm: UInt16(clamping: $0), maxBpm: UInt16(clamping: maxHeartRate))) }
+        let zone = ble.bpm.map(range.zone(of:))
         let colour = zone.map(Theme.zone) ?? Theme.muted
         return ZStack {
             Circle().stroke(Theme.paper.opacity(0.08), lineWidth: 5)

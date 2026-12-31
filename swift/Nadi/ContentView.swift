@@ -13,6 +13,7 @@ struct ContentView: View {
     @EnvironmentObject private var profiles: ProfileStore
     @EnvironmentObject private var activities: ActivityStore
     @EnvironmentObject private var recorder: ActivityRecorder
+    @EnvironmentObject private var resting: RestingHeartRateStore
 
     @State private var tab = Tab.home
     @State private var path: [Route] = []
@@ -33,12 +34,13 @@ struct ContentView: View {
     }
 
     private func main(_ profile: Profile) -> some View {
-        NavigationStack(path: $path) {
+        let range = profile.heartRateRange(measuredResting: resting.bpm)
+        return NavigationStack(path: $path) {
             ZStack(alignment: .bottom) {
                 AuroraBackground()
                 Group {
                     switch tab {
-                    case .home: HomeView(maxHeartRate: profile.maxHeartRate)
+                    case .home: HomeView(range: range)
                     case .profile: ProfileView(profile: profile)
                     }
                 }
@@ -48,7 +50,7 @@ struct ContentView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .activity(let id): ActivityDetailView(id: id, maxHeartRate: profile.maxHeartRate)
+                case .activity(let id): ActivityDetailView(id: id, range: range)
                 case .strap: StrapView()
                 }
             }
@@ -61,7 +63,7 @@ struct ContentView: View {
             }
         }
         .fullScreenCover(isPresented: .constant(recorder.recording != nil)) {
-            RunningView(maxHeartRate: profile.maxHeartRate) { activity in
+            RunningView(range: range) { activity in
                 activities.add(activity)
                 tab = .home
                 path = [.activity(activity.id)]

@@ -3,6 +3,7 @@ import SwiftUI
 struct ProfileView: View {
     @EnvironmentObject private var profiles: ProfileStore
     @EnvironmentObject private var ble: BLEManager
+    @EnvironmentObject private var resting: RestingHeartRateStore
     let profile: Profile
 
     @State private var editing = false
@@ -31,7 +32,11 @@ struct ProfileView: View {
                 Card {
                     Row(
                         "Max heart rate", "\(profile.maxHeartRate) bpm",
-                        note: profile.measuredMaxHeartRate == nil ? "Estimated from age" : "Measured", last: true)
+                        note: profile.measuredMaxHeartRate == nil ? "Estimated from age" : "Entered by you")
+                    Row(
+                        "Resting heart rate",
+                        (profile.knownRestingHeartRate ?? resting.bpm).map { "\($0) bpm" } ?? "--",
+                        note: restingNote, last: true)
                 }
                 CapsLabel("Strap").padding(.top, 4)
                 NavigationLink(value: Route.strap) {
@@ -60,6 +65,11 @@ struct ProfileView: View {
                 editing = false
             }
         }
+    }
+
+    private var restingNote: String {
+        if profile.knownRestingHeartRate != nil { return "Entered by you" }
+        return resting.bpm == nil ? "Needs 3 hours of wear, best overnight" : "Lowest 5 minutes of the day"
     }
 
     private var strapStatus: String {
@@ -117,7 +127,7 @@ private struct Row: View {
 /// Asks for the profile on first launch, and edits it afterwards.
 struct ProfileForm: View {
     private enum Field {
-        case name, age, height, weight, maxHeartRate
+        case name, age, height, weight, maxHeartRate, restingHeartRate
     }
 
     private enum Limits {
@@ -125,6 +135,7 @@ struct ProfileForm: View {
         static let heightCm = 80.0...250.0
         static let weightKg = 20.0...300.0
         static let maxHeartRate = 100...230
+        static let restingHeartRate = 30...99
     }
 
     let existing: Profile?
@@ -137,6 +148,7 @@ struct ProfileForm: View {
     @State private var height: String
     @State private var weight: String
     @State private var maxHeartRate: String
+    @State private var restingHeartRate: String
     @FocusState private var focus: Field?
 
     init(existing: Profile?, onCancel: (() -> Void)? = nil, onSave: @escaping (Profile) -> Void) {
@@ -149,6 +161,7 @@ struct ProfileForm: View {
         _height = State(initialValue: existing.map { Format.number($0.heightCm) } ?? "")
         _weight = State(initialValue: existing.map { Format.number($0.weightKg) } ?? "")
         _maxHeartRate = State(initialValue: existing?.measuredMaxHeartRate.map { "\($0)" } ?? "")
+        _restingHeartRate = State(initialValue: existing?.knownRestingHeartRate.map { "\($0)" } ?? "")
     }
 
     var body: some View {
@@ -158,7 +171,7 @@ struct ProfileForm: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(existing == nil ? "About you" : "Edit profile").font(.system(size: 30, weight: .bold))
-                        Text("Your age sets your heart rate zones. Everything here stays on this phone.")
+                        Text("Your max and resting heart rate set your zones. Everything here stays on this phone.")
                             .font(.system(size: 14))
                             .foregroundStyle(Theme.secondary)
                     }
@@ -184,13 +197,18 @@ struct ProfileForm: View {
                         }
                     }
                     Card {
-                        field("Max heart rate", last: true) {
+                        field("Max heart rate") {
                             TextField("optional, bpm", text: $maxHeartRate)
                                 .keyboardType(.numberPad)
                                 .focused($focus, equals: .maxHeartRate)
                         }
+                        field("Resting heart rate", last: true) {
+                            TextField("optional, bpm", text: $restingHeartRate)
+                                .keyboardType(.numberPad)
+                                .focused($focus, equals: .restingHeartRate)
+                        }
                     }
-                    Text("Leave max heart rate empty to estimate it from your age (208 − 0.7 × age).")
+                    Text("Leave max empty to estimate it from your age (208 − 0.7 × age). Leave resting empty to let Nadi measure it.")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.muted)
                     Button {
@@ -253,9 +271,14 @@ struct ProfileForm: View {
             guard let value = Int(maxHeartRate), Limits.maxHeartRate.contains(value) else { return nil }
             measured = value
         }
+        var knownResting: Int?
+        if !restingHeartRate.isEmpty {
+            guard let value = Int(restingHeartRate), Limits.restingHeartRate.contains(value) else { return nil }
+            knownResting = value
+        }
         return Profile(
             name: trimmed, age: age, gender: gender, weightKg: weight, heightCm: height,
-            measuredMaxHeartRate: measured)
+            measuredMaxHeartRate: measured, knownRestingHeartRate: knownResting)
     }
 
     private static func decimal(_ text: String) -> Double? {

@@ -15,7 +15,8 @@ pub use live::{LiveSession, LiveSnapshot};
 pub use smoother::HrSmoother;
 pub use whoop_event::{BatteryEvent, parse_battery_event};
 pub use zones::{
-    ActivitySummary, HrSample, estimate_max_heart_rate, heart_rate_zone, summarize_activity,
+    ActivitySummary, DailyLow, HrSample, estimate_max_heart_rate, heart_rate_zone,
+    resting_heart_rate, summarize_activity,
 };
 
 uniffi::setup_scaffolding!();

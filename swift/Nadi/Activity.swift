@@ -41,12 +41,8 @@ struct Activity: Codable, Identifiable, Hashable {
     let duration: TimeInterval
     let samples: [Sample]
 
-    func summary(maxHeartRate: Int) -> ActivitySummary {
-        summarizeActivity(
-            samples: samples.map { HrSample(atSecs: $0.t, bpm: UInt16(clamping: $0.bpm)) },
-            maxBpm: UInt16(clamping: maxHeartRate)
-        )
-    }
+    /// The part of start to end that was spent paused.
+    var paused: TimeInterval { max(0, end.timeIntervalSince(start) - duration) }
 }
 
 /// Keeps finished activities as one JSON file each in Application Support/activities.
